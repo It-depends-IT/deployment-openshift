@@ -16,7 +16,7 @@ spec:
           - name: ghcr-pull-secret
       containers:
         - name: fotoshow
-          image: "ghcr.io/it-depends-it/fotoshow:latest"
+          image: "ghcr.io/it-depends-it/fotoshow:2ed1f81ece068040c4dc315aec25a4db080ffd70"
           readinessProbe:
             httpGet:
               path: /q/health/ready
