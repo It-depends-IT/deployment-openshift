@@ -1,8 +1,47 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+namespace: env-group1-showcase
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: nurse-training-app
+
 resources:
-  - deployment-fotoshow.yml
-  - route-fotoshow.yml
-  - service-fotoshow.yml
-  - pvc-fotoshow.yml
+  - postgres.yml
+  - db-manager.yml
+  - auth.yml
+  - cms.yml
+  - courses.yml
+  - docs.yml
+  - haproxy.yml
+  - route.yml
+  - image-tag.yml
+
+configMapGenerator:
+  - name: haproxy
+    files:
+      - haproxy.cfg
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: image-tag
+      fieldPath: data.tag
+    targets:
+      - select:
+          kind: Deployment
+        reject:
+          - name: haproxy
+        fieldPaths:
+          - spec.template.spec.containers.*.image
+        options:
+          delimiter: ":"
+          index: 1
+      - select:
+          kind: Job
+        fieldPaths:
+          - spec.template.spec.containers.*.image
+        options:
+          delimiter: ":"
+          index: 1

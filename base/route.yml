@@ -1,0 +1,19 @@
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: nurse-training-app
+  labels:
+    app: haproxy
+spec:
+  host: nurse-training-app-env-group1-showcase.apps.inholland-minor.openshift.eu
+  path: /
+  to:
+    kind: Service
+    name: haproxy
+    weight: 100
+  port:
+    targetPort: 8080-tcp
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

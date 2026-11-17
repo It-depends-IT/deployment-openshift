@@ -6,3 +6,11 @@ namespace: env-group1-prod
 
 resources:
   - ../../base
+
+patches:
+  - target:
+      kind: Route
+    patch: |-
+      - op: replace
+        path: /spec/host
+        value: nurse-training-app-env-group1-prod.apps.inholland-minor.openshift.eu

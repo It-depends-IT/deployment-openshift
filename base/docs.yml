@@ -1,0 +1,64 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: docs
+  labels:
+    app: docs
+spec:
+  type: ClusterIP
+  selector:
+    app: docs
+  ports:
+    - name: 8080-tcp
+      protocol: TCP
+      port: 8080
+      targetPort: 8080
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: docs
+  labels:
+    app: docs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: docs
+  template:
+    metadata:
+      labels:
+        app: docs
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: docs
+          image: ghcr.io/it-depends-it/nurse-training-app-docs
+          ports:
+            - containerPort: 8080
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "8080"
+            - name: GIN_MODE
+              value: release
+            - name: DOCS_UPSTREAMS
+              value: CMS=http://cms:8080/api/cms/openapi-3.0.json,Courses=http://courses:8080/api/courses/openapi-3.0.json,Auth=http://auth:8080/api/auth/openapi-3.0.json
+          readinessProbe:
+            httpGet:
+              path: /api/docs
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/docs
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
