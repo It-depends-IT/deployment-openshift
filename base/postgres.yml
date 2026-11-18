@@ -26,3 +26,7 @@ spec:
     limits:
       cpu: "1"
       memory: 500Mi
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      enabled: false
+      isWALArchiver: false
