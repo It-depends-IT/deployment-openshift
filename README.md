@@ -36,6 +36,20 @@ db-manager read their credentials from `postgres-app`. For a superuser shell:
 oc -n env-group1-test exec -it postgres-1 -- psql -U postgres
 ```
 
+## Startup order
+
+Argo CD syncs in waves and waits for each wave to be healthy before starting the next:
+
+1. `postgres` CNPG Cluster (wave -2)
+2. `db-manager` Job (wave -1, Sync hook), which runs the schema migrations and has to complete
+3. everything else (wave 0)
+
+If db-manager fails, the sync stops and the apps keep running their previous version, so new
+code never starts against a schema that hasn't been migrated. On top of that, `base/wait-for-postgres.yml`
+is patched into auth, cms, courses and db-manager as an init container. It blocks each pod until
+`postgres-rw` accepts connections, which also covers pod restarts outside of a sync. Its image is
+copied from the Cluster's `imageName`.
+
 ## Updating images
 
 All app images (auth, cms, courses, db-manager, docs) are pinned to the same tag. Set `tag` in
