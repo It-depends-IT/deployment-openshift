@@ -15,10 +15,8 @@ spec:
       owner: nurse
   storage:
     size: 1Gi
-    storageClass: rook-ceph-block
   walStorage:
     size: 1Gi
-    storageClass: rook-ceph-block
   resources:
     requests:
       cpu: 500m
