@@ -17,13 +17,13 @@ spec:
     size: 1Gi
   walStorage:
     size: 1Gi
-  resources:
-    requests:
-      cpu: 2000m
-      memory: 200Mi
-    limits:
-      cpu: "1"
-      memory: 500Mi
+  # resources:
+  #   requests:
+  #     cpu: 2000m
+  #     memory: 200Mi
+  #   limits:
+  #     cpu: "1"
+  #     memory: 500Mi
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       enabled: false
