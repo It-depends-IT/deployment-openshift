@@ -1,85 +1,28 @@
-kind: Service
-apiVersion: v1
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
 metadata:
   name: postgres
   labels:
     app: postgres
 spec:
-  type: ClusterIP
-  selector:
-    app: postgres
-  ports:
-    - name: postgres
-      protocol: TCP
-      port: 5432
-      targetPort: 5432
----
-kind: StatefulSet
-apiVersion: apps/v1
-metadata:
-  name: postgres
-  labels:
-    app: postgres
-spec:
-  serviceName: postgres
-  replicas: 1
-  selector:
-    matchLabels:
-      app: postgres
-  template:
-    metadata:
-      labels:
-        app: postgres
-    spec:
-      containers:
-        - name: postgres
-          image: quay.io/sclorg/postgresql-16-c9s:20261104
-          ports:
-            - containerPort: 5432
-              protocol: TCP
-          env:
-            - name: POSTGRESQL_USER
-              valueFrom:
-                secretKeyRef:
-                  name: nurse-training-app
-                  key: POSTGRES_USER
-            - name: POSTGRESQL_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: nurse-training-app
-                  key: POSTGRES_PASSWORD
-            - name: POSTGRESQL_DATABASE
-              valueFrom:
-                secretKeyRef:
-                  name: nurse-training-app
-                  key: POSTGRES_DB
-          readinessProbe:
-            exec:
-              command: ["/usr/libexec/check-container"]
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          livenessProbe:
-            exec:
-              command: ["/usr/libexec/check-container", "--live"]
-            initialDelaySeconds: 60
-            periodSeconds: 20
-          resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              memory: 512Mi
-          volumeMounts:
-            - name: postgres-data
-              mountPath: /var/lib/pgsql/data
-  volumeClaimTemplates:
-    - metadata:
-        name: postgres-data
-        labels:
-          app: postgres
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        resources:
-          requests:
-            storage: 1Gi
+  instances: 1
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.1-standard-bullseye
+  primaryUpdateStrategy: unsupervised
+  bootstrap:
+    initdb:
+      database: nurse_training
+      owner: nurse
+  storage:
+    size: 1Gi
+    storageClass: rook-ceph-block
+  walStorage:
+    size: 1Gi
+    storageClass: rook-ceph-block
+  resources:
+    requests:
+      cpu: 500m
+      memory: 200Mi
+    limits:
+      cpu: "1"
+      memory: 500Mi

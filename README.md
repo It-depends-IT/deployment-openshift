@@ -4,7 +4,7 @@ Kustomize manifests for [It-depends-IT/nurse-training-app](https://github.com/It
 
 | Component  | Kind                   | Image                                                  |
 |------------|------------------------|--------------------------------------------------------|
-| postgres   | StatefulSet (1Gi PVC)  | `quay.io/sclorg/postgresql-16-c9s`                     |
+| postgres   | CNPG Cluster (1 inst.) | `ghcr.io/cloudnative-pg/postgresql` (pinned in `postgres.yml`) |
 | db-manager | Job (Argo CD Sync hook)| `ghcr.io/it-depends-it/nurse-training-app-db-manager`  |
 | auth       | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-auth`        |
 | cms        | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-cms`         |
@@ -24,13 +24,17 @@ Example: `https://nurse-training-app-env-group1-test.apps.inholland-minor.opensh
 
 ```sh
 oc -n env-group1-test create secret generic nurse-training-app \
-  --from-literal=POSTGRES_USER=nurse \
-  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=POSTGRES_DB=nurse_training \
   --from-literal=JWT_SECRET="$(openssl rand -base64 48)"
 ```
 
-`POSTGRES_PASSWORD` goes straight into a connection URL, so keep it URL-safe (hex is).
+Postgres runs as a CloudNativePG `Cluster` named `postgres` (see `postgres.md`). The operator
+creates the `nurse_training` database owned by `nurse`, generates the password into the
+`postgres-app` secret, and exposes the primary as the `postgres-rw` service. The apps and
+db-manager read their credentials from `postgres-app`. For a superuser shell:
+
+```sh
+oc -n env-group1-test exec -it postgres-1 -- psql -U postgres
+```
 
 ## Updating images
 
@@ -42,7 +46,7 @@ sed -i 's/^  tag: .*/  tag: <sha>/' base/image-tag.yml
 ```
 
 A kustomize `replacements` rule copies it onto every Deployment and Job image. Postgres is pinned
-separately in `base/postgres.yml`, because it's a StatefulSet and isn't targeted.
+separately via `imageName` in `base/postgres.yml`, because the CNPG `Cluster` isn't targeted.
 
 ## Rendering
 

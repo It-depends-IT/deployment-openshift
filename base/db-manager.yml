@@ -23,15 +23,15 @@ spec:
           env:
             - name: POSTGRES_USER
               valueFrom:
-                secretKeyRef: { name: nurse-training-app, key: POSTGRES_USER }
+                secretKeyRef: { name: postgres-app, key: username }
             - name: POSTGRES_PASSWORD
               valueFrom:
-                secretKeyRef: { name: nurse-training-app, key: POSTGRES_PASSWORD }
+                secretKeyRef: { name: postgres-app, key: password }
             - name: POSTGRES_DB
               valueFrom:
-                secretKeyRef: { name: nurse-training-app, key: POSTGRES_DB }
+                secretKeyRef: { name: postgres-app, key: dbname }
             - name: DATABASE_URL
-              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)?sslmode=disable
+              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres-rw:5432/$(POSTGRES_DB)?sslmode=require
             - name: SEED_DATABASE
               value: "false"
           resources:
