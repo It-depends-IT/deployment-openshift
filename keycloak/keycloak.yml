@@ -44,6 +44,23 @@ spec:
       labels:
         app: keycloak
     spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres-image-from-cluster
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgres-rw -p 5432 -t 2; do
+                echo "waiting for postgres-rw"
+                sleep 2
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.8.2
@@ -73,16 +90,17 @@ spec:
               value: 'postgres'
             - name: 'KC_DB_URL_HOST'
               value: 'postgres-rw'
-            - name: 'KC_DB_URL_DATABASE'
-              value: 'keycloak'
             - name: 'KC_DB_URL_PROPERTIES'
               value: '?sslmode=require'
+            - name: 'KC_DB_URL_DATABASE'
+              valueFrom:
+                secretKeyRef: { name: postgres-app, key: dbname }
             - name: 'KC_DB_USERNAME'
               valueFrom:
-                secretKeyRef: { name: keycloak-db, key: username }
+                secretKeyRef: { name: postgres-app, key: username }
             - name: 'KC_DB_PASSWORD'
               valueFrom:
-                secretKeyRef: { name: keycloak-db, key: password }
+                secretKeyRef: { name: postgres-app, key: password }
           ports:
             - name: http
               containerPort: 8080

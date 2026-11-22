@@ -79,15 +79,9 @@ the `ServerSideApply=true` sync option (by hand: `oc apply --server-side -k over
 
 ## Keycloak (k3s only)
 
-`base/keycloak` is a kustomize Component included by the k3s overlay. It uses the existing CNPG
-`postgres` cluster: a `Database` resource creates the `keycloak` database, and a patch adds a
-`keycloak` login role to the Cluster's managed roles. Keycloak connects through `postgres-rw` and
-is exposed as a NodePort on `30081`. The role's password is kept out of git:
-
-```sh
-kubectl -n env-group1-test create secret generic keycloak-db \
-  --type=kubernetes.io/basic-auth \
-  --from-literal=username=keycloak \
-  --from-literal=password="$(openssl rand -hex 24)"
-kubectl -n env-group1-test label secret keycloak-db cnpg.io/reload=true
-```
+`keycloak` is deployed separately from the app, into its own `keycloak` namespace
+(as its own Argo CD Application, or by hand: `kubectl apply -k keycloak`). It has a
+dedicated CNPG `Cluster` named `postgres` in that namespace: the operator creates the
+`keycloak` database and the `postgres-app` secret Keycloak reads its credentials from, so no
+secret needs to be created manually. A `wait-for-postgres` init container holds Keycloak until
+`postgres-rw` accepts connections. Keycloak is exposed as a NodePort on `30081`.

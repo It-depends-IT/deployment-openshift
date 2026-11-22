@@ -17,9 +17,6 @@ resources:
   - ../../base/prometheus
   - ../../base/grafana
 
-components:
-  - ../../base/keycloak
-
 patches:
   # Routes only exist on OpenShift.
   - target:
