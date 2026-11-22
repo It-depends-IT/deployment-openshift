@@ -10,6 +10,8 @@ configMapGenerator:
       - provisioning/dashboards/dashboards.yml
       - provisioning/dashboards/haproxy.json
       - provisioning/dashboards/cnpg.json
+      - provisioning/dashboards/prometheus-operator.json
+      - provisioning/dashboards/cluster.json
   - name: grafana-provisioning-datasources
     files:
       - provisioning/datasources/prometheus.yml
