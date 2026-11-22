@@ -64,3 +64,13 @@ patches:
     patch: |-
       - op: remove
         path: /spec/alerting/alertmanagers/0/namespace
+  - target:
+      kind: Service
+      name: prometheus-k8s
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30000
