@@ -7,6 +7,9 @@ namespace: env-group1-test
 resources:
   - ../../base
   - grafana.yml
+  - prometheus-config-map.yml
+  - prometheus-rbac.yml
+  - prometheus.yml
 
 patches:
   # Routes only exist on OpenShift.
