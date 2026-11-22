@@ -8,65 +8,7 @@ labels:
       app.kubernetes.io/part-of: nurse-training-app
 
 resources:
-  - postgres.yml
-  - db-manager.yml
-  - auth.yml
-  - cms.yml
-  - courses.yml
-  - docs.yml
-  - haproxy.yml
+  - postgres
+  - nurse-training-app
+  - haproxy
   - route.yml
-  - image-tag.yml
-
-patches:
-  - path: wait-for-postgres.yml
-    target:
-      kind: Deployment
-      labelSelector: app in (auth,cms,courses)
-  - path: wait-for-postgres.yml
-    target:
-      kind: Job
-      name: db-manager
-
-configMapGenerator:
-  - name: haproxy
-    files:
-      - haproxy.cfg
-
-replacements:
-  - source:
-      kind: ConfigMap
-      name: image-tag
-      fieldPath: data.tag
-    targets:
-      - select:
-          kind: Deployment
-        reject:
-          - name: haproxy
-        fieldPaths:
-          - spec.template.spec.containers.*.image
-        options:
-          delimiter: ":"
-          index: 1
-      - select:
-          kind: Job
-        fieldPaths:
-          - spec.template.spec.containers.*.image
-        options:
-          delimiter: ":"
-          index: 1
-  - source:
-      kind: Cluster
-      name: postgres
-      fieldPath: spec.imageName
-    targets:
-      - select:
-          kind: Deployment
-          labelSelector: app in (auth,cms,courses)
-        fieldPaths:
-          - spec.template.spec.initContainers.[name=wait-for-postgres].image
-      - select:
-          kind: Job
-          name: db-manager
-        fieldPaths:
-          - spec.template.spec.initContainers.[name=wait-for-postgres].image

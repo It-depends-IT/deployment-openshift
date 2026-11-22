@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - postgres.yml
+
+patches:
+  - path: wait-for-postgres.yml
+    target:
+      kind: Deployment
+      labelSelector: app in (auth,cms,courses)
+  - path: wait-for-postgres.yml
+    target:
+      kind: Job
+      name: db-manager
+
+replacements:
+  - source:
+      kind: Cluster
+      name: postgres
+      fieldPath: spec.imageName
+    targets:
+      - select:
+          kind: Deployment
+          labelSelector: app in (auth,cms,courses)
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=wait-for-postgres].image
+      - select:
+          kind: Job
+          name: db-manager
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=wait-for-postgres].image
