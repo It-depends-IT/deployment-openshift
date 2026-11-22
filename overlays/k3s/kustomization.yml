@@ -43,3 +43,19 @@ patches:
     target:
       kind: Service
       name: haproxy
+  # Picked up by the kubernetes-pods job in prometheus-config-map.yml.
+  - target:
+      kind: Deployment
+      name: haproxy
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: haproxy
+      spec:
+        template:
+          metadata:
+            annotations:
+              prometheus.io/scrape: "true"
+              prometheus.io/port: "8404"
+              prometheus.io/path: /metrics
