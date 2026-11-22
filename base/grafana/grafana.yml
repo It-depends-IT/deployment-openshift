@@ -33,6 +33,12 @@ spec:
         - name: grafana
           image: grafana/grafana:13.2
           imagePullPolicy: IfNotPresent
+          env:
+            - name: GF_PATHS_CONFIG
+              value: /etc/grafana-config/grafana.ini
+            - name: GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: grafana-oauth, key: client-secret }
           ports:
             - containerPort: 3000
               name: http-grafana
@@ -62,6 +68,9 @@ spec:
           volumeMounts:
             - mountPath: /var/lib/grafana
               name: grafana-pv
+            - mountPath: /etc/grafana-config
+              name: grafana-config
+              readOnly: true
             - mountPath: /etc/grafana/provisioning/dashboards
               name: grafana-provisioning-dashboards
               readOnly: true
@@ -72,6 +81,9 @@ spec:
         - name: grafana-pv
           persistentVolumeClaim:
             claimName: grafana-pvc
+        - name: grafana-config
+          configMap:
+            name: grafana-config
         - name: grafana-provisioning-dashboards
           configMap:
             name: grafana-provisioning-dashboards

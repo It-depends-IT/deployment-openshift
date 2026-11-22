@@ -85,3 +85,37 @@ dedicated CNPG `Cluster` named `postgres` in that namespace: the operator create
 `keycloak` database and the `postgres-app` secret Keycloak reads its credentials from, so no
 secret needs to be created manually. A `wait-for-postgres` init container holds Keycloak until
 `postgres-rw` accepts connections. Keycloak is exposed as a NodePort on `30081`.
+
+### Grafana login via Keycloak
+
+Grafana signs users in through the Keycloak `master` realm using generic OAuth
+([Grafana docs](https://grafana.com/docs/grafana/latest/setup-grafana/configure-access/configure-authentication/keycloak/)).
+The settings are in `base/grafana/grafana.ini`. Replace the placeholder URLs `grafana.example.com`
+and `keycloak.example.com` in that file with the real public URLs; the Grafana pod also has to be
+able to reach the Keycloak URL. The local `admin` login stays enabled as a fallback.
+
+In Keycloak (`master` realm), create a client:
+
+- **Client ID** `grafana-oauth`, OpenID Connect, **Client authentication** on, **Standard flow** on
+- **Root URL / Home URL** `https://grafana.example.com`
+- **Valid redirect URIs** `https://grafana.example.com/login/generic_oauth`
+- **Valid post logout redirect URIs** `https://grafana.example.com/login`
+- **Web origins** `https://grafana.example.com`
+- **Client roles** (Roles tab): `grafanaadmin`, `admin`, `editor`. Users with none of them get Viewer,
+  and `grafanaadmin` also makes them Grafana server admin
+- **Client scopes → grafana-oauth-dedicated → Add mapper → By configuration → User Client Role**:
+  Client ID `grafana-oauth`, Token Claim Name `roles`, Multivalued on, Add to ID token on,
+  Add to userinfo on
+
+Client roles are used instead of realm roles because the `master` realm already has an `admin`
+realm role that means Keycloak admin. Assign the roles under Users → *user* → Role mapping →
+Assign role → Filter by clients.
+
+Then put the client secret (Credentials tab) into the namespace and restart Grafana. The pod won't
+start until this secret exists:
+
+```sh
+kubectl -n env-group1-test create secret generic grafana-oauth \
+  --from-literal=client-secret='<secret from Keycloak>'
+kubectl -n env-group1-test rollout restart deployment grafana
+```

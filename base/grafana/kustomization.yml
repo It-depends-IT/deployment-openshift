@@ -5,6 +5,9 @@ resources:
   - grafana.yml
 
 configMapGenerator:
+  - name: grafana-config
+    files:
+      - grafana.ini
   - name: grafana-provisioning-dashboards
     files:
       - provisioning/dashboards/dashboards.yml
