@@ -49,3 +49,19 @@ patches:
     target:
       kind: Service
       name: haproxy
+  - target:
+      kind: Job
+      name: db-manager
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: db-manager
+      spec:
+        template:
+          spec:
+            containers:
+              - name: db-manager
+                env:
+                  - name: SEED_DATABASE
+                    value: "true"
