@@ -9,6 +9,7 @@ configMapGenerator:
     files:
       - provisioning/dashboards/dashboards.yml
       - provisioning/dashboards/haproxy.json
+      - provisioning/dashboards/cnpg.json
   - name: grafana-provisioning-datasources
     files:
       - provisioning/datasources/prometheus.yml
