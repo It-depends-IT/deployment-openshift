@@ -62,16 +62,22 @@ spec:
           volumeMounts:
             - mountPath: /var/lib/grafana
               name: grafana-pv
-            - mountPath: /etc/grafana/provisioning
-              name: grafana-provisioning
+            - mountPath: /etc/grafana/provisioning/dashboards
+              name: grafana-provisioning-dashboards
+              readOnly: true
+            - mountPath: /etc/grafana/provisioning/datasources
+              name: grafana-provisioning-datasources
               readOnly: true
       volumes:
         - name: grafana-pv
           persistentVolumeClaim:
             claimName: grafana-pvc
-        - name: grafana-provisioning
+        - name: grafana-provisioning-dashboards
           configMap:
-            name: grafana-provisioning
+            name: grafana-provisioning-dashboards
+        - name: grafana-provisioning-datasources
+          configMap:
+            name: grafana-provisioning-datasources
 ---
 apiVersion: v1
 kind: Service

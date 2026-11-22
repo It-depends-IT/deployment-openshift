@@ -5,7 +5,9 @@ resources:
   - grafana.yml
 
 configMapGenerator:
-  - name: grafana-provisioning
+  - name: grafana-provisioning-dashboards
     files:
-      - dashboards/haproxy.json=provisioning/dashboards/haproxy.json
-      - datasources/prometheus.yml=provisioning/datasources/prometheus.yml
+      - provisioning/dashboards/haproxy.json
+  - name: grafana-provisioning-datasources
+    files:
+      - provisioning/datasources/prometheus.yml
