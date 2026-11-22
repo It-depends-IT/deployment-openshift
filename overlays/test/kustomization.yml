@@ -6,6 +6,7 @@ namespace: env-group1-test
 
 resources:
   - ../../base
+  - grafana.yml
 
 patches:
   - target:
