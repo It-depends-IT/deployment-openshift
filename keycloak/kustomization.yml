@@ -11,6 +11,7 @@ resources:
   - namespace.yml
   - postgres.yml
   - keycloak.yml
+  - rbac-cluster.yml
 
 replacements:
   - source:
