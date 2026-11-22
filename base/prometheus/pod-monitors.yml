@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: postgres
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+  podMetricsEndpoints:
+    - port: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: haproxy
+spec:
+  selector:
+    matchLabels:
+      app: haproxy
+  podTargetLabels:
+    - app
+  podMetricsEndpoints:
+    - portNumber: 8404

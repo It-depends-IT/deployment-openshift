@@ -67,3 +67,12 @@ separately via `imageName` in `base/postgres.yml`, because the CNPG `Cluster` is
 ```sh
 oc kustomize overlays/test
 ```
+
+## Monitoring (k3s only)
+
+`base/prometheus` runs [kube-prometheus](https://github.com/prometheus-operator/kube-prometheus)
+(Prometheus, Alertmanager, prometheus-operator, node-exporter, kube-state-metrics) in the app
+namespace, minus its Grafana and prometheus-adapter, and `PodMonitor`s for CNPG and HAProxy.
+Grafana comes from `base/grafana`. Both are only included by the k3s overlay, since kube-prometheus
+needs cluster-admin. The CRDs are too large for client-side apply, so the Argo CD Application needs
+the `ServerSideApply=true` sync option (by hand: `oc apply --server-side -k overlays/k3s`).

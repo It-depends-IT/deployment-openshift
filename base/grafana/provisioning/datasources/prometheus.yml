@@ -4,6 +4,6 @@ datasources:
     uid: prometheus
     type: prometheus
     access: proxy
-    url: http://prometheus-service:8080
+    url: http://prometheus-k8s:9090
     isDefault: true
     editable: false

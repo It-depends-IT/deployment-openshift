@@ -2,7 +2,15 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # Self-hosted k3s cluster, not the school OpenShift.
-namespace: env-group1-test
+
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: namespace
+      namespace: env-group1-test
+    setRoleBindingSubjects: allServiceAccounts
 
 resources:
   - ../../base
@@ -41,19 +49,3 @@ patches:
     target:
       kind: Service
       name: haproxy
-  # Picked up by the kubernetes-pods job in prometheus-config-map.yml.
-  - target:
-      kind: Deployment
-      name: haproxy
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: haproxy
-      spec:
-        template:
-          metadata:
-            annotations:
-              prometheus.io/scrape: "true"
-              prometheus.io/port: "8404"
-              prometheus.io/path: /metrics

@@ -2,10 +2,65 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - prometheus-rbac.yml
-  - prometheus.yml
+  - https://github.com/prometheus-operator/kube-prometheus?ref=v0.19.0
+  - pod-monitors.yml
 
-configMapGenerator:
-  - name: prometheus-config
-    files:
-      - prometheus-config.yml
+patches:
+  # Strip grafana, only serve prometheus
+  - target:
+      labelSelector: app.kubernetes.io/name in (grafana,prometheus-adapter)
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Any
+      metadata:
+        name: any
+  - target:
+      kind: NetworkPolicy
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: any
+  - target:
+      kind: Namespace
+      name: monitoring
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: monitoring
+  - target:
+      kind: Role|RoleBinding
+      name: prometheus-k8s
+    patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: prometheus-k8s
+  - target:
+      kind: ClusterRole
+      name: prometheus-k8s
+    patch: |-
+      - op: add
+        path: /rules/-
+        value:
+          apiGroups: [""]
+          resources: [services, pods]
+          verbs: [get, list, watch]
+      - op: add
+        path: /rules/-
+        value:
+          apiGroups: [discovery.k8s.io]
+          resources: [endpointslices]
+          verbs: [get, list, watch]
+  # Defaults to the Prometheus object's own namespace.
+  - target:
+      kind: Prometheus
+      name: k8s
+    patch: |-
+      - op: remove
+        path: /spec/alerting/alertmanagers/0/namespace
