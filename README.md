@@ -76,3 +76,18 @@ namespace, minus its Grafana and prometheus-adapter, and `PodMonitor`s for CNPG 
 Grafana comes from `base/grafana`. Both are only included by the k3s overlay, since kube-prometheus
 needs cluster-admin. The CRDs are too large for client-side apply, so the Argo CD Application needs
 the `ServerSideApply=true` sync option (by hand: `oc apply --server-side -k overlays/k3s`).
+
+## Keycloak (k3s only)
+
+`base/keycloak` is a kustomize Component included by the k3s overlay. It uses the existing CNPG
+`postgres` cluster: a `Database` resource creates the `keycloak` database, and a patch adds a
+`keycloak` login role to the Cluster's managed roles. Keycloak connects through `postgres-rw` and
+is exposed as a NodePort on `30081`. The role's password is kept out of git:
+
+```sh
+kubectl -n env-group1-test create secret generic keycloak-db \
+  --type=kubernetes.io/basic-auth \
+  --from-literal=username=keycloak \
+  --from-literal=password="$(openssl rand -hex 24)"
+kubectl -n env-group1-test label secret keycloak-db cnpg.io/reload=true
+```
