@@ -29,3 +29,23 @@ replacements:
           name: authentik-worker
         fieldPaths:
           - spec.template.spec.initContainers.[name=wait-for-postgres].image
+
+patches:
+  - target:
+      kind: Deployment
+      name: authentik-server
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          appArmorProfile:
+            type: Unconfined
+  - target:
+      kind: Deployment
+      name: authentik-worker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          appArmorProfile:
+            type: Unconfined
