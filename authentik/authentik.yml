@@ -35,6 +35,10 @@ data:
   AUTHENTIK_POSTGRESQL__HOST: postgres-rw
   AUTHENTIK_POSTGRESQL__SSLMODE: require
   AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+  AUTHENTIK_EMAIL__PORT: "587"
+  AUTHENTIK_EMAIL__USE_TLS: "true"
+  AUTHENTIK_EMAIL__USE_SSL: "false"
+  AUTHENTIK_EMAIL__TIMEOUT: "10"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -79,6 +83,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: authentik-env
+            - secretRef:
+                name: authentik-email
           env:
             - name: AUTHENTIK_SECRET_KEY
               valueFrom:
@@ -176,6 +182,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: authentik-env
+            - secretRef:
+                name: authentik-email
           env:
             - name: AUTHENTIK_SECRET_KEY
               valueFrom:

@@ -99,6 +99,26 @@ kubectl -n authentik create secret generic authentik \
   --from-literal=secret-key="$(openssl rand -base64 60 | tr -d '\n')"
 ```
 
+authentik sends email (password recovery, email verification, notifications) over SMTP. The port and
+encryption are in the `authentik-env` ConfigMap (587 with STARTTLS); the server, login and sender
+address come from the `authentik-email` secret, which is loaded into both pods as environment
+variables and has to exist before they can start. For Gmail, use an
+[app password](https://myaccount.google.com/apppasswords):
+
+```sh
+kubectl -n authentik create secret generic authentik-email \
+  --from-literal=AUTHENTIK_EMAIL__HOST=smtp.gmail.com \
+  --from-literal=AUTHENTIK_EMAIL__USERNAME='<account>@gmail.com' \
+  --from-literal=AUTHENTIK_EMAIL__PASSWORD='<app password>' \
+  --from-literal=AUTHENTIK_EMAIL__FROM='authentik <<account>@gmail.com>' \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n authentik rollout restart deployment authentik-server authentik-worker
+```
+
+Any other `AUTHENTIK_EMAIL__*` key in the secret overrides the ConfigMap, e.g. `AUTHENTIK_EMAIL__PORT=465`
+with `AUTHENTIK_EMAIL__USE_TLS=false` and `AUTHENTIK_EMAIL__USE_SSL=true` for implicit TLS. To check
+the settings, run `kubectl -n authentik exec deploy/authentik-worker -- ak test_email <address>`.
+
 Then create the first admin account at
 `https://cluster-authentik.homelabserver.dev/if/flow/initial-setup/` (the user is `akadmin`).
 
