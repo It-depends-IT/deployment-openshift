@@ -13,8 +13,8 @@ spec:
   primaryUpdateStrategy: unsupervised
   bootstrap:
     initdb:
-      database: keycloak
-      owner: keycloak
+      database: authentik
+      owner: authentik
   storage:
     size: 1Gi
   walStorage:

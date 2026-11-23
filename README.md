@@ -77,45 +77,66 @@ Grafana comes from `base/grafana`. Both are only included by the k3s overlay, si
 needs cluster-admin. The CRDs are too large for client-side apply, so the Argo CD Application needs
 the `ServerSideApply=true` sync option (by hand: `oc apply --server-side -k overlays/k3s`).
 
-## Keycloak (k3s only)
+## authentik (k3s only)
 
-`keycloak` is deployed separately from the app, into its own `keycloak` namespace
-(as its own Argo CD Application, or by hand: `kubectl apply -k keycloak`). It has a
-dedicated CNPG `Cluster` named `postgres` in that namespace: the operator creates the
-`keycloak` database and the `postgres-app` secret Keycloak reads its credentials from, so no
-secret needs to be created manually. A `wait-for-postgres` init container holds Keycloak until
-`postgres-rw` accepts connections. Keycloak is exposed as a NodePort on `30081`.
+[authentik](https://goauthentik.io) is deployed separately from the app, into its own `authentik`
+namespace (as its own Argo CD Application, or by hand: `kubectl apply -k authentik`). It runs as an
+`authentik-server` Deployment (web UI, API, OAuth endpoints) and an `authentik-worker` Deployment
+(background tasks), both from the same image; since 2025.10 it no longer needs Redis. They share
+the `authentik-data` PVC, mounted at `/data`, for uploaded files such as icons.
 
-### Grafana login via Keycloak
+It has a dedicated CNPG `Cluster` named `postgres` in that namespace: the operator creates the
+`authentik` database and the `postgres-app` secret authentik reads its credentials from. A
+`wait-for-postgres` init container holds both pods until `postgres-rw` accepts connections. The
+server is exposed as a NodePort on `30081` (HTTP, container port 9000) and expected to be reachable
+at `https://cluster-authentik.homelabserver.dev`.
 
-Grafana signs users in through the Keycloak `master` realm using generic OAuth
-([Grafana docs](https://grafana.com/docs/grafana/latest/setup-grafana/configure-access/configure-authentication/keycloak/)).
-The settings are in `base/grafana/grafana.ini`. Replace the placeholder URLs `grafana.example.com`
-and `keycloak.example.com` in that file with the real public URLs; the Grafana pod also has to be
-able to reach the Keycloak URL. The local `admin` login stays enabled as a fallback.
+The secret key (used to sign sessions and tokens) is kept out of git and has to exist before the
+pods can start. Don't change it after the first start:
 
-In Keycloak (`master` realm), create a client:
+```sh
+kubectl -n authentik create secret generic authentik \
+  --from-literal=secret-key="$(openssl rand -base64 60 | tr -d '\n')"
+```
 
-- **Client ID** `grafana-oauth`, OpenID Connect, **Client authentication** on, **Standard flow** on
-- **Root URL / Home URL** `https://grafana.example.com`
-- **Valid redirect URIs** `https://grafana.example.com/login/generic_oauth`
-- **Valid post logout redirect URIs** `https://grafana.example.com/login`
-- **Web origins** `https://grafana.example.com`
-- **Client roles** (Roles tab): `grafanaadmin`, `admin`, `editor`. Users with none of them get Viewer,
-  and `grafanaadmin` also makes them Grafana server admin
-- **Client scopes → grafana-oauth-dedicated → Add mapper → By configuration → User Client Role**:
-  Client ID `grafana-oauth`, Token Claim Name `roles`, Multivalued on, Add to ID token on,
-  Add to userinfo on
+Then create the first admin account at
+`https://cluster-authentik.homelabserver.dev/if/flow/initial-setup/` (the user is `akadmin`).
 
-Client roles are used instead of realm roles because the `master` realm already has an `admin`
-realm role that means Keycloak admin. Assign the roles under Users → *user* → Role mapping →
-Assign role → Filter by clients.
+`rbac-cluster.yml` gives the listed users cluster-admin. It relies on the k3s API server
+trusting authentik as its OIDC issuer (`--oidc-issuer-url=https://cluster-authentik.homelabserver.dev/application/o/<slug>/`,
+`--oidc-username-claim=email`), which is configured on the nodes, not here.
 
-Then put the client secret (Credentials tab) into the namespace and restart Grafana. The pod won't
-start until this secret exists:
+### Grafana login via authentik
+
+Grafana signs users in through authentik using generic OAuth
+([authentik docs](https://integrations.goauthentik.io/monitoring/grafana/)). The settings are in
+`base/grafana/grafana.ini`. The Grafana pod has to be able to reach the authentik URL. The local
+`admin` login stays enabled as a fallback.
+
+In authentik (Admin interface → Applications → **Create with provider**):
+
+- **Application**: name `Grafana`, slug `grafana` (the slug is part of the sign-out URL in `grafana.ini`)
+- **Provider**: OAuth2/OpenID, client type **Confidential**, Client ID `grafana`
+- **Redirect URIs**: Strict, `https://cluster-grafana.homelabserver.dev/login/generic_oauth`
+- **Advanced protocol settings → Scopes**: keep `email`, `openid`, `profile` and add `offline_access`,
+  so Grafana gets a refresh token
+
+Roles come from authentik groups, which the default `profile` scope puts in the `groups` claim.
+Create these groups (Directory → Groups) and add users to them:
+
+| Group                   | Grafana role                    |
+|-------------------------|---------------------------------|
+| `Grafana Server Admins` | Admin + Grafana server admin    |
+| `Grafana Admins`        | Admin                           |
+| `Grafana Editors`       | Editor                          |
+| *(none of them)*        | Viewer                          |
+
+Then put the client secret (shown on the provider) into the namespace and restart Grafana. The pod
+won't start until this secret exists:
 
 ```sh
 kubectl -n env-group1-test create secret generic grafana-oauth \
-  --from-literal=client-secret='<secret from Keycloak>'
+  --from-literal=client-secret='<secret from authentik>' \
+  --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n env-group1-test rollout restart deployment grafana
 ```
