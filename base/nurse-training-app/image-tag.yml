@@ -5,4 +5,4 @@ metadata:
   annotations:
     config.kubernetes.io/local-config: "true"
 data:
-  tag: 5a30ec4f0618c42c7ec0a9e7f67d769c38092a66
+  tag: latest
