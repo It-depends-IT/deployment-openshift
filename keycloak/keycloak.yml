@@ -1,0 +1,29 @@
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: Keycloak
+metadata:
+  name: keycloak-env-group1
+spec:
+  instances: 1
+  proxy:
+    headers: forwarded
+  http:
+    httpEnabled: true
+  resources:
+    requests:
+      cpu: 250m
+      memory: 750Mi
+    limits:
+      memory: 1Gi
+  hostname:
+    hostname: keycloak-env-group1.apps.inholland-minor.openshift.eu
+  ingress:
+    className: openshift-default
+  db:
+    vendor: postgres
+    host: sso-pgdb-rw
+    usernameSecret:
+      name: sso-pgdb-app
+      key: username
+    passwordSecret:
+      name: sso-pgdb-app
+      key: password

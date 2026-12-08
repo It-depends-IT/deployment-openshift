@@ -41,7 +41,8 @@ rolls the HAProxy pod automatically.
 - **S3**: a bucket on the cluster's object storage (`base/s3`) replaces SeaweedFS.
 - **Environments**: only test and prod, there is no staging.
 - **Smaller**: 2 postgres instances instead of 3, and lower requests and limits, see [Quota](#quota).
-- **No cluster-wide parts**: `monitoring`, `base/pod-monitors`, `authentik` and `cluster-ingress` aren't
+- **Keycloak instead of authentik**: the platform provides the Keycloak operator, see [Keycloak](#keycloak).
+- **No cluster-wide parts**: `monitoring`, `base/pod-monitors` and `cluster-ingress` aren't
   deployed here. Argo CD itself is provided by the platform, including its Route.
 
 ## Quota
@@ -170,7 +171,31 @@ is patched into auth, cms, courses, queue-worker and db-manager as an init conta
 `postgres-rw` accepts connections, which also covers pod restarts outside of a sync. Its image is
 copied from the Cluster's `imageName`.
 
+## Keycloak
+
+`keycloak/` runs one Keycloak in `env-group1-sso`, separate from test and prod, at
+`https://keycloak-env-group1.apps.inholland-minor.openshift.eu`. It follows the
+[Keycloak workshop](https://github.com/InHolland-Cloud-Minor-2627/workshop/blob/main/keycloak.md).
+The namespace, its own quota and the Keycloak operator come from the `sso` capability of the Paas.
+
+- `postgres.yml`: the `sso-pgdb` CNPG Cluster (1 instance) with the `keycloak` database. The CNPG
+  operator generates the login into the `sso-pgdb-app` secret. It syncs first (wave -1).
+- `keycloak.yml`: the `keycloak-env-group1` Keycloak, which reads that secret. The operator creates the
+  pod, the Service and the Ingress, and OpenShift turns the Ingress into a Route.
+
+There are no secrets to create by hand. The operator generates the first admin login:
+
+```sh
+oc -n env-group1-sso extract secret/keycloak-env-group1-initial-admin --to=-
+```
+
+That account is meant to be temporary: create your own admin user with it, then delete it. Realms,
+clients and users are managed in Keycloak, not in this repo, and the app doesn't use Keycloak yet.
+
 ## Argo CD
+
+The Applications are in [It-depends-IT/argocd-openshift](https://github.com/It-depends-IT/argocd-openshift),
+including the one for Keycloak (`keycloak.yml`).
 
 Each environment needs its own Application, with its own name, in the `env-group1-argocd` namespace.
 For prod:
