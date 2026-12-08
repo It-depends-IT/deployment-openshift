@@ -30,6 +30,11 @@ spec:
       labels:
         app: cms
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: ghcr-pull-secret
       containers:
@@ -43,20 +48,14 @@ spec:
               value: "8080"
             - name: GIN_MODE
               value: release
-            - name: POSTGRES_USER
-              valueFrom:
-                secretKeyRef: { name: postgres-app, key: username }
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef: { name: postgres-app, key: password }
-            - name: POSTGRES_DB
-              valueFrom:
-                secretKeyRef: { name: postgres-app, key: dbname }
-            - name: DATABASE_URL
-              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres-rw:5432/$(POSTGRES_DB)?sslmode=require
-            - name: JWT_SECRET
-              valueFrom:
-                secretKeyRef: { name: nurse-training-app, key: JWT_SECRET }
+            - name: DATABASE_URL_FILE
+              value: /secrets/postgres/uri
+            - name: PGSSLMODE
+              value: require
+            - name: JWT_SECRET_FILE
+              value: /secrets/app/JWT_SECRET
+            - name: RABBITMQ_URL_FILE
+              value: /secrets/rabbitmq/uri
           readinessProbe:
             httpGet:
               path: /api/cms/openapi.json
@@ -68,9 +67,44 @@ spec:
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 20
+          volumeMounts:
+            - name: postgres-app
+              mountPath: /secrets/postgres
+              readOnly: true
+            - name: jwt-secret
+              mountPath: /secrets/app
+              readOnly: true
+            - name: rabbitmq
+              mountPath: /secrets/rabbitmq
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           resources:
             requests:
               cpu: 50m
               memory: 64Mi
             limits:
-              memory: 256Mi
+              cpu: 500m
+              memory: 128Mi
+      volumes:
+        - name: postgres-app
+          secret:
+            secretName: postgres-app
+            items:
+              - key: uri
+                path: uri
+        - name: jwt-secret
+          secret:
+            secretName: nurse-training-app
+            items:
+              - key: JWT_SECRET
+                path: JWT_SECRET
+        - name: rabbitmq
+          secret:
+            secretName: rabbitmq
+            items:
+              - key: uri
+                path: uri

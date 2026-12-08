@@ -30,6 +30,11 @@ spec:
       labels:
         app: docs
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: ghcr-pull-secret
       containers:
@@ -56,9 +61,15 @@ spec:
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           resources:
             requests:
               cpu: 50m
               memory: 64Mi
             limits:
-              memory: 256Mi
+              cpu: 500m
+              memory: 128Mi

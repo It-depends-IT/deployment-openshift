@@ -1,0 +1,57 @@
+name: Checkov
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checkov-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checkov:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: test
+            path: overlays/test
+          - name: prod
+            path: overlays/prod
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Render ${{ matrix.path }}
+        run: |
+          mkdir -p rendered
+          kubectl kustomize ${{ matrix.path }} \
+            | yq 'select(.kind != "CustomResourceDefinition")' \
+            > rendered/${{ matrix.name }}.yml
+
+      - name: Scan with checkov
+        uses: bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4 # v12.3147.0
+        with:
+          directory: rendered
+          framework: kubernetes
+          # OpenShift assigns a high UID per namespace, so the manifests don't set one.
+          skip_check: CKV_K8S_40
+          compact: true
+          quiet: true
+          output_format: cli,github_failed_only
+          output_file_path: console,checkov.md
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ -s checkov.md ]; then
+            cat checkov.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No checkov findings for \`${{ matrix.path }}\`." >> "$GITHUB_STEP_SUMMARY"
+          fi

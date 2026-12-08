@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - haproxy.yml
+  - route.yml
 
 configMapGenerator:
   - name: haproxy

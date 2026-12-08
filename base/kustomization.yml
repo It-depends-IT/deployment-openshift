@@ -9,6 +9,8 @@ labels:
 
 resources:
   - postgres
+  - rabbitmq
+  - s3
   - nurse-training-app
   - haproxy
-  - route.yml
+  - network-policies

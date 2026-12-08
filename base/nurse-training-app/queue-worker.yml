@@ -1,0 +1,137 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: queue-worker
+  labels:
+    app: queue-worker
+  annotations:
+    checkov.io/skip1: CKV_K8S_8=queue-worker has no HTTP server and its distroless image has no shell for an exec probe
+    checkov.io/skip2: CKV_K8S_9=queue-worker has no HTTP server and its distroless image has no shell for an exec probe
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: queue-worker
+  template:
+    metadata:
+      labels:
+        app: queue-worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: queue-worker
+          image: ghcr.io/it-depends-it/nurse-training-app-queue-worker
+          env:
+            - name: DATABASE_URL_FILE
+              value: /secrets/postgres/uri
+            - name: PGSSLMODE
+              value: require
+            - name: RABBITMQ_URL_FILE
+              value: /secrets/rabbitmq/uri
+            - name: BUCKET_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: nurse-training
+                  key: BUCKET_HOST
+            - name: S3_ENDPOINT
+              value: https://$(BUCKET_HOST)
+            - name: S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: nurse-training
+                  key: BUCKET_NAME
+            - name: S3_USE_PATH_STYLE
+              value: "true"
+            - name: S3_ACCESS_KEY_ID_FILE
+              value: /secrets/s3/access-key-id
+            - name: S3_SECRET_ACCESS_KEY_FILE
+              value: /secrets/s3/secret-access-key
+            # Not every S3 server accepts the checksum trailers the AWS SDK adds by default.
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: when_required
+            # The S3 certificate is signed by the cluster's service CA. Go loads this
+            # directory on top of the image's own CA bundle, which SMTP still needs.
+            - name: SSL_CERT_DIR
+              value: /etc/ssl/service-ca
+            - name: SMTP_PORT
+              value: "587"
+            - name: SMTP_TLS
+              value: starttls
+            - name: SMTP_HOST_FILE
+              value: /secrets/smtp/host
+            - name: SMTP_USERNAME_FILE
+              value: /secrets/smtp/username
+            - name: SMTP_PASSWORD_FILE
+              value: /secrets/smtp/password
+            - name: SMTP_FROM_FILE
+              value: /secrets/smtp/from
+          volumeMounts:
+            - name: postgres-app
+              mountPath: /secrets/postgres
+              readOnly: true
+            - name: rabbitmq
+              mountPath: /secrets/rabbitmq
+              readOnly: true
+            - name: s3
+              mountPath: /secrets/s3
+              readOnly: true
+            - name: service-ca
+              mountPath: /etc/ssl/service-ca
+              readOnly: true
+            - name: smtp
+              mountPath: /secrets/smtp
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: postgres-app
+          secret:
+            secretName: postgres-app
+            items:
+              - key: uri
+                path: uri
+        - name: rabbitmq
+          secret:
+            secretName: rabbitmq
+            items:
+              - key: uri
+                path: uri
+        - name: s3
+          secret:
+            secretName: nurse-training
+            items:
+              - key: AWS_ACCESS_KEY_ID
+                path: access-key-id
+              - key: AWS_SECRET_ACCESS_KEY
+                path: secret-access-key
+        - name: service-ca
+          configMap:
+            name: openshift-service-ca.crt
+        - name: smtp
+          secret:
+            secretName: smtp
+            items:
+              - key: host
+                path: host
+              - key: username
+                path: username
+              - key: password
+                path: password
+              - key: from
+                path: from

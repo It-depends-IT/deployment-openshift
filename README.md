@@ -1,66 +1,220 @@
-# Nurse Training App deployment
+# Nurse Training App deployment (OpenShift)
 
-Kustomize manifests for [It-depends-IT/nurse-training-app](https://github.com/It-depends-IT/nurse-training-app).
+Kustomize manifests for [It-depends-IT/nurse-training-app](https://github.com/It-depends-IT/nurse-training-app)
+on the school OpenShift cluster. This is the OpenShift version of
+[It-depends-IT/deployment](https://github.com/It-depends-IT/deployment) (k3s) and has the same layout.
 
 | Component  | Kind                   | Image                                                  |
 |------------|------------------------|--------------------------------------------------------|
-| postgres   | CNPG Cluster (1 inst.) | `ghcr.io/cloudnative-pg/postgresql` (pinned in `postgres.yml`) |
+| postgres   | CNPG Cluster (2 inst.) | `ghcr.io/cloudnative-pg/postgresql` (pinned in `postgres.yml`) |
+| rabbitmq   | StatefulSet (1 inst.)  | `docker.io/library/rabbitmq` (pinned in `rabbitmq.yml`) |
+| s3         | ObjectBucketClaim      | none, the bucket is on the cluster's object storage    |
 | db-manager | Job (Argo CD Sync hook)| `ghcr.io/it-depends-it/nurse-training-app-db-manager`  |
 | auth       | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-auth`        |
 | cms        | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-cms`         |
 | courses    | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-courses`     |
 | docs       | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-docs`        |
+| queue-worker | Deployment           | `ghcr.io/it-depends-it/nurse-training-app-queue-worker` |
+| frontend   | Deployment + Service   | `ghcr.io/it-depends-it/frontend-web` ([It-depends-IT/frontend](https://github.com/It-depends-IT/frontend)) |
 | haproxy    | Deployment + Service   | `docker.io/library/haproxy` (pinned in `haproxy.yml`)  |
 
-Each environment has a single Route (`base/route.yml`) pointing at HAProxy, which routes by path
-(`base/haproxy.cfg`): `/api/auth`, `/api/cms` and `/api/courses` go to their service, and
-everything else goes to `docs` (Swagger UI at `/api/docs`). The config is generated into a
-ConfigMap with a hash suffix, so editing `haproxy.cfg` rolls the HAProxy pod automatically.
-Example: `https://nurse-training-app-env-group1-test.apps.inholland-minor.openshift.eu/api/docs`.
+| Overlay            | Namespace         | URL                                                                            |
+|--------------------|-------------------|--------------------------------------------------------------------------------|
+| `overlays/test`    | `env-group1-test` | `https://nurse-training-app-env-group1-test.apps.inholland-minor.openshift.eu` |
+| `overlays/prod`    | `env-group1-prod` | `https://nurse-training-app-env-group1-prod.apps.inholland-minor.openshift.eu` |
+
+Each environment has a single Route (`base/haproxy/route.yml`, TLS terminated by the OpenShift router)
+pointing at HAProxy, which routes by path (`base/haproxy/haproxy.cfg`): `/api/auth`, `/api/cms`,
+`/api/courses` and `/api/docs` (Swagger UI) go to their service, and everything else goes to
+`frontend`. The config is generated into a ConfigMap with a hash suffix, so editing `haproxy.cfg`
+rolls the HAProxy pod automatically.
+
+## Differences from the k3s deployment
+
+- **Route instead of Ingress**: `base/haproxy/route.yml` replaces `base/haproxy/ingress.yml`.
+- **No fixed UIDs**: the `restricted-v2` SCC assigns the UID and fsGroup from the namespace's range and
+  rejects pods that ask for others, so `runAsUser`, `runAsGroup` and `fsGroup` are left out. The same
+  goes for the `podSecurityContext` (AppArmor) patch on the postgres Cluster.
+- **Network policies**: HAProxy accepts traffic from the OpenShift router instead of Traefik in
+  `kube-system`, and there are no rules for Prometheus.
+- **Storage**: every volume uses the `berry-storage-block` StorageClass.
+- **S3**: a bucket on the cluster's object storage (`base/s3`) replaces SeaweedFS.
+- **Environments**: only test and prod, there is no staging.
+- **Smaller**: 2 postgres instances instead of 3, and lower requests and limits, see [Quota](#quota).
+- **No cluster-wide parts**: `monitoring`, `base/pod-monitors`, `authentik` and `cluster-ingress` aren't
+  deployed here. Argo CD itself is provided by the platform, including its Route.
+
+## Quota
+
+Test and prod share the quota of the `env-group1` Paas (`cluster/env-group1.yaml` in the bhr-paas
+repo):
+
+|                    | Per environment | Both   | Plus one environment rolling | Quota   |
+|--------------------|-----------------|--------|------------------------------|---------|
+| `requests.cpu`     | 1010m           | 2020m  | 2330m                        | 3000m   |
+| `requests.memory`  | 1436Mi          | 2872Mi | 3352Mi                       | 5120Mi  |
+| `limits.memory`    | 3192Mi          | 6384Mi | 7664Mi                       | 10240Mi |
+| `requests.storage` | 5Gi             | 10Gi   | 10Gi                         | 20Gi    |
+
+The table includes the `plugin-barman-cloud` backup sidecar that the platform adds to every postgres
+pod. It isn't in these manifests and gets the namespace's default resources (150m CPU, 150Mi memory,
+350Mi memory limit).
+
+A rolling update starts the new pods before it stops the old ones, so roll out one environment at a
+time. Don't lower the memory limit of auth or db-manager: hashing a password with argon2 takes 64 MiB.
 
 ## Prerequisites (per namespace)
 
-`ghcr-pull-secret` has to exist already, as it did for fotoshow. The app secret is kept out of git:
+The namespaces are created by the Paas operator. `ghcr-pull-secret` has to exist in each of them. The
+other secrets are kept out of git too, and the pods won't start without them. `postgres-app` is
+created by the CNPG operator.
 
 ```sh
-oc -n env-group1-test create secret generic nurse-training-app \
-  --from-literal=JWT_SECRET="$(openssl rand -base64 48)"
+for ns in env-group1-test env-group1-prod; do
+  oc -n "$ns" create secret generic nurse-training-app \
+    --from-literal=JWT_SECRET="$(openssl rand -base64 48)" \
+    --from-literal=TURNSTILE_SECRET_KEY='<cloudflare-turnstile-secret-key>'
+done
 ```
 
-Postgres runs as a CloudNativePG `Cluster` named `postgres` (see `postgres.md`). The operator
-creates the `nurse_training` database owned by `nurse`, generates the password into the
-`postgres-app` secret, and exposes the primary as the `postgres-rw` service. The apps and
-db-manager read their credentials from `postgres-app`. For a superuser shell:
+If `nurse-training-app` already exists with only a `JWT_SECRET`, add the Turnstile key to it:
 
 ```sh
-oc -n env-group1-test exec -it postgres-1 -- psql -U postgres
+oc -n env-group1-test patch secret nurse-training-app --type merge \
+  -p '{"stringData":{"TURNSTILE_SECRET_KEY":"<cloudflare-turnstile-secret-key>"}}'
 ```
+
+Postgres runs as a CloudNativePG `Cluster` named `postgres`. The operator creates the
+`nurse_training` database owned by `nurse`, generates the password into the `postgres-app` secret,
+and exposes the primary as the `postgres-rw` service. The apps and db-manager read their credentials
+from `postgres-app`.
+
+The Cluster has 2 instances: a primary and a replica that streams its WAL. When the primary goes
+down, the operator promotes the replica and points `postgres-rw` at it. `enablePDB` adds a
+PodDisruptionBudget, so a node drain switches the primary over first instead of taking it down.
+
+The primary isn't always `postgres-1`. For a superuser shell on the current one:
+
+```sh
+oc -n env-group1-test exec -it \
+  "$(oc -n env-group1-test get pod -l cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary -o name)" \
+  -- psql -U postgres
+```
+
+RabbitMQ (`base/rabbitmq`) is a single-node StatefulSet with a 1Gi volume, reachable as `rabbitmq:5672`.
+cms and courses publish certificate jobs to it, and queue-worker consumes them. Its user is created on first start from the
+`rabbitmq` secret, which is kept out of git and has to exist before RabbitMQ and the apps can
+start. `default_user.conf` is mounted into RabbitMQ's `conf.d`, and the apps read `uri` through
+`RABBITMQ_URL_FILE`. Create it per namespace, with a hex password so the URI needs no escaping:
+
+```sh
+for ns in env-group1-test env-group1-prod; do
+  password="$(openssl rand -hex 32)"
+  oc -n "$ns" create secret generic rabbitmq \
+    --from-literal=default_user.conf="$(printf 'default_user = nurse\ndefault_pass = %s\n' "$password")" \
+    --from-literal=uri="amqp://nurse:${password}@rabbitmq:5672/"
+done
+```
+
+The user is only created when the volume is empty, so changing the password later means
+`rabbitmqctl change_password nurse <new>` in the pod as well as updating the secret. For the
+management UI, `oc -n env-group1-test port-forward rabbitmq-0 15672` and open `http://localhost:15672`.
+
+Course certificates are stored in a bucket on the cluster's object storage (NooBaa). The
+`nurse-training` `ObjectBucketClaim` (`base/s3/bucket.yml`) requests it from the `grape-storage-object`
+StorageClass. The provisioner then creates the bucket, a `nurse-training` ConfigMap with its host and
+generated name, and a `nurse-training` Secret with its keys, so there is nothing to create by hand.
+courses and queue-worker can't start until both exist. They trust the S3 certificate through
+`openshift-service-ca.crt`, a ConfigMap that OpenShift puts in every namespace.
+
+Deleting the claim deletes the bucket and every certificate in it. The claim is therefore annotated
+with `Prune=false,Delete=false`, so Argo CD doesn't delete it, not even when it is removed from git.
+
+To check that the bucket is ready (`Bound`):
+
+```sh
+oc -n env-group1-test get obc nurse-training -o jsonpath='{.status.phase}'
+```
+
+queue-worker (`base/nurse-training-app/queue-worker.yml`) takes certificate jobs from RabbitMQ,
+renders the PDF, stores it in the bucket and emails it. It has no HTTP server, so it has no Service
+or probes. It connects to SMTP on port 587 with STARTTLS (`SMTP_PORT` and `SMTP_TLS` in the
+Deployment). The server, login and sender address come from the `smtp` secret, which is kept out of
+git and mounted as files (`SMTP_*_FILE`). The pod won't start until it exists. Create it per
+namespace, e.g. for Gmail with an [app password](https://myaccount.google.com/apppasswords):
+
+```sh
+for ns in env-group1-test env-group1-prod; do
+  oc -n "$ns" create secret generic smtp \
+    --from-literal=host=smtp.gmail.com \
+    --from-literal=username='<account>@gmail.com' \
+    --from-literal=password='<app password>' \
+    --from-literal=from='Nurse Training <<account>@gmail.com>' \
+    --dry-run=client -o yaml | oc apply -f -
+done
+```
+
+Changing it needs a restart of queue-worker.
 
 ## Startup order
 
 Argo CD syncs in waves and waits for each wave to be healthy before starting the next:
 
-1. `postgres` CNPG Cluster (wave -2)
+1. `postgres` CNPG Cluster, `rabbitmq` StatefulSet and `nurse-training` ObjectBucketClaim (wave -2)
 2. `db-manager` Job (wave -1, Sync hook), which runs the schema migrations and has to complete
 3. everything else (wave 0)
 
 If db-manager fails, the sync stops and the apps keep running their previous version, so new
-code never starts against a schema that hasn't been migrated. On top of that, `base/wait-for-postgres.yml`
-is patched into auth, cms, courses and db-manager as an init container. It blocks each pod until
+code never starts against a schema that hasn't been migrated. On top of that, `base/postgres/wait-for-postgres.yml`
+is patched into auth, cms, courses, queue-worker and db-manager as an init container. It blocks each pod until
 `postgres-rw` accepts connections, which also covers pod restarts outside of a sync. Its image is
 copied from the Cluster's `imageName`.
 
-## Updating images
+## Argo CD
 
-All app images (auth, cms, courses, db-manager, docs) are pinned to the same tag. Set `tag` in
-`base/image-tag.yml` to the commit SHA of a successful "Build and Push" run:
+Each environment needs its own Application, with its own name, in the `env-group1-argocd` namespace.
+For prod:
 
-```sh
-sed -i 's/^  tag: .*/  tag: <sha>/' base/image-tag.yml
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nurse-training-app-prod
+  namespace: env-group1-argocd
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: env-group1-prod
+  project: paas-env-group1
+  source:
+    path: overlays/prod
+    repoURL: https://github.com/It-depends-IT/deployment-openshift.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
 ```
 
-A kustomize `replacements` rule copies it onto every Deployment and Job image. Postgres is pinned
-separately via `imageName` in `base/postgres.yml`, because the CNPG `Cluster` isn't targeted.
+Don't use `CreateNamespace=true` as on k3s: the namespaces belong to the Paas operator.
+
+## Updating images
+
+The app images are pinned by tag and digest in the `images:` list of `overlays/<env>/kustomization.yml`:
+`develop` for test and `latest` for prod (the frontend in test follows
+`pre-release`). Argo CD Image Updater only runs on the k3s cluster and only writes to the
+`deployment` repo, so nothing updates them here automatically. To take over the versions that run on
+k3s, with an up-to-date checkout of `deployment` next to this repo:
+
+```sh
+for env in test prod; do
+  yq -i ".images = load(\"../deployment/overlays/$env/kustomization.yml\").images" "overlays/$env/kustomization.yml"
+done
+```
+
+Don't replace the digests with only a tag. A restarted pod would then pull newer code without
+db-manager having run its migrations. Postgres is pinned separately via `imageName` in
+`base/postgres/postgres.yml`.
 
 ## Rendering
 
@@ -68,95 +222,25 @@ separately via `imageName` in `base/postgres.yml`, because the CNPG `Cluster` is
 oc kustomize overlays/test
 ```
 
-## Monitoring (k3s only)
+## Security scanning
 
-`base/prometheus` runs [kube-prometheus](https://github.com/prometheus-operator/kube-prometheus)
-(Prometheus, Alertmanager, prometheus-operator, node-exporter, kube-state-metrics) in the app
-namespace, minus its Grafana and prometheus-adapter, and `PodMonitor`s for CNPG and HAProxy.
-Grafana comes from `base/grafana`. Both are only included by the k3s overlay, since kube-prometheus
-needs cluster-admin. The CRDs are too large for client-side apply, so the Argo CD Application needs
-the `ServerSideApply=true` sync option (by hand: `oc apply --server-side -k overlays/k3s`).
+`.github/workflows/checkov.yml` scans the manifests with [checkov](https://www.checkov.io/) on every
+push to `main` and every PR, with one job per overlay. Any finding fails that job and is listed in its
+job summary. `CKV_K8S_40` (run as a high UID) is skipped, because OpenShift assigns the UID.
 
-## authentik (k3s only)
+All workloads run as non-root with a read-only root filesystem, no capabilities, the `RuntimeDefault`
+seccomp profile and no service account token, and have a NetworkPolicy (`base/network-policies`) that
+restricts ingress. Postgres is managed by the CNPG operator and has no NetworkPolicy. Secrets are
+mounted as files, not passed as environment variables.
 
-[authentik](https://goauthentik.io) is deployed separately from the app, into its own `authentik`
-namespace (as its own Argo CD Application, or by hand: `kubectl apply -k authentik`). It runs as an
-`authentik-server` Deployment (web UI, API, OAuth endpoints) and an `authentik-worker` Deployment
-(background tasks), both from the same image; since 2025.10 it no longer needs Redis. They share
-the `authentik-data` PVC, mounted at `/data`, for uploaded files such as icons.
-
-It has a dedicated CNPG `Cluster` named `postgres` in that namespace: the operator creates the
-`authentik` database and the `postgres-app` secret authentik reads its credentials from. A
-`wait-for-postgres` init container holds both pods until `postgres-rw` accepts connections. The
-server is exposed as a NodePort on `30081` (HTTP, container port 9000) and expected to be reachable
-at `https://cluster-authentik.homelabserver.dev`.
-
-The secret key (used to sign sessions and tokens) is kept out of git and has to exist before the
-pods can start. Don't change it after the first start:
+To run the same scan locally:
 
 ```sh
-kubectl -n authentik create secret generic authentik \
-  --from-literal=secret-key="$(openssl rand -base64 60 | tr -d '\n')"
-```
-
-authentik sends email (password recovery, email verification, notifications) over SMTP. The port and
-encryption are in the `authentik-env` ConfigMap (587 with STARTTLS); the server, login and sender
-address come from the `authentik-email` secret, which is loaded into both pods as environment
-variables and has to exist before they can start. For Gmail, use an
-[app password](https://myaccount.google.com/apppasswords):
-
-```sh
-kubectl -n authentik create secret generic authentik-email \
-  --from-literal=AUTHENTIK_EMAIL__HOST=smtp.gmail.com \
-  --from-literal=AUTHENTIK_EMAIL__USERNAME='<account>@gmail.com' \
-  --from-literal=AUTHENTIK_EMAIL__PASSWORD='<app password>' \
-  --from-literal=AUTHENTIK_EMAIL__FROM='authentik <<account>@gmail.com>' \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n authentik rollout restart deployment authentik-server authentik-worker
-```
-
-Any other `AUTHENTIK_EMAIL__*` key in the secret overrides the ConfigMap, e.g. `AUTHENTIK_EMAIL__PORT=465`
-with `AUTHENTIK_EMAIL__USE_TLS=false` and `AUTHENTIK_EMAIL__USE_SSL=true` for implicit TLS. To check
-the settings, run `kubectl -n authentik exec deploy/authentik-worker -- ak test_email <address>`.
-
-Then create the first admin account at
-`https://cluster-authentik.homelabserver.dev/if/flow/initial-setup/` (the user is `akadmin`).
-
-`rbac-cluster.yml` gives the listed users cluster-admin. It relies on the k3s API server
-trusting authentik as its OIDC issuer (`--oidc-issuer-url=https://cluster-authentik.homelabserver.dev/application/o/<slug>/`,
-`--oidc-username-claim=email`), which is configured on the nodes, not here.
-
-### Grafana login via authentik
-
-Grafana signs users in through authentik using generic OAuth
-([authentik docs](https://integrations.goauthentik.io/monitoring/grafana/)). The settings are in
-`base/grafana/grafana.ini`. The Grafana pod has to be able to reach the authentik URL. The local
-`admin` login stays enabled as a fallback.
-
-In authentik (Admin interface → Applications → **Create with provider**):
-
-- **Application**: name `Grafana`, slug `grafana` (the slug is part of the sign-out URL in `grafana.ini`)
-- **Provider**: OAuth2/OpenID, client type **Confidential**, Client ID `grafana`
-- **Redirect URIs**: Strict, `https://cluster-grafana.homelabserver.dev/login/generic_oauth`
-- **Advanced protocol settings → Scopes**: keep `email`, `openid`, `profile` and add `offline_access`,
-  so Grafana gets a refresh token
-
-Roles come from authentik groups, which the default `profile` scope puts in the `groups` claim.
-Create these groups (Directory → Groups) and add users to them:
-
-| Group                   | Grafana role                    |
-|-------------------------|---------------------------------|
-| `Grafana Server Admins` | Admin + Grafana server admin    |
-| `Grafana Admins`        | Admin                           |
-| `Grafana Editors`       | Editor                          |
-| *(none of them)*        | Viewer                          |
-
-Then put the client secret (shown on the provider) into the namespace and restart Grafana. The pod
-won't start until this secret exists:
-
-```sh
-kubectl -n env-group1-test create secret generic grafana-oauth \
-  --from-literal=client-secret='<secret from authentik>' \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n env-group1-test rollout restart deployment grafana
+mkdir -p rendered
+for env in test prod; do
+  oc kustomize "overlays/$env" > "rendered/$env.yml"
+done
+docker run --rm -v "$PWD:/repo:z" -w /repo --entrypoint checkov ghcr.io/bridgecrewio/checkov:3.4.11 \
+  -d rendered --framework kubernetes --skip-check CKV_K8S_40 --compact --quiet
+rm -r rendered
 ```

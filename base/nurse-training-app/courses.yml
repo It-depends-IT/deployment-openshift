@@ -30,6 +30,11 @@ spec:
       labels:
         app: courses
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: ghcr-pull-secret
       containers:
@@ -43,20 +48,39 @@ spec:
               value: "8080"
             - name: GIN_MODE
               value: release
-            - name: POSTGRES_USER
+            - name: DATABASE_URL_FILE
+              value: /secrets/postgres/uri
+            - name: PGSSLMODE
+              value: require
+            - name: JWT_SECRET_FILE
+              value: /secrets/app/JWT_SECRET
+            - name: RABBITMQ_URL_FILE
+              value: /secrets/rabbitmq/uri
+            - name: BUCKET_HOST
               valueFrom:
-                secretKeyRef: { name: postgres-app, key: username }
-            - name: POSTGRES_PASSWORD
+                configMapKeyRef:
+                  name: nurse-training
+                  key: BUCKET_HOST
+            - name: S3_ENDPOINT
+              value: https://$(BUCKET_HOST)
+            - name: S3_BUCKET
               valueFrom:
-                secretKeyRef: { name: postgres-app, key: password }
-            - name: POSTGRES_DB
-              valueFrom:
-                secretKeyRef: { name: postgres-app, key: dbname }
-            - name: DATABASE_URL
-              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres-rw:5432/$(POSTGRES_DB)?sslmode=require
-            - name: JWT_SECRET
-              valueFrom:
-                secretKeyRef: { name: nurse-training-app, key: JWT_SECRET }
+                configMapKeyRef:
+                  name: nurse-training
+                  key: BUCKET_NAME
+            - name: S3_USE_PATH_STYLE
+              value: "true"
+            - name: S3_ACCESS_KEY_ID_FILE
+              value: /secrets/s3/access-key-id
+            - name: S3_SECRET_ACCESS_KEY_FILE
+              value: /secrets/s3/secret-access-key
+            # Not every S3 server accepts the checksum trailers the AWS SDK adds by default.
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: when_required
+            # The S3 certificate is signed by the cluster's service CA. Go loads this
+            # directory on top of the image's own CA bundle.
+            - name: SSL_CERT_DIR
+              value: /etc/ssl/service-ca
           readinessProbe:
             httpGet:
               path: /api/courses/openapi.json
@@ -68,9 +92,61 @@ spec:
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 20
+          volumeMounts:
+            - name: postgres-app
+              mountPath: /secrets/postgres
+              readOnly: true
+            - name: jwt-secret
+              mountPath: /secrets/app
+              readOnly: true
+            - name: rabbitmq
+              mountPath: /secrets/rabbitmq
+              readOnly: true
+            - name: s3
+              mountPath: /secrets/s3
+              readOnly: true
+            - name: service-ca
+              mountPath: /etc/ssl/service-ca
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           resources:
             requests:
               cpu: 50m
               memory: 64Mi
             limits:
-              memory: 256Mi
+              cpu: 500m
+              memory: 128Mi
+      volumes:
+        - name: postgres-app
+          secret:
+            secretName: postgres-app
+            items:
+              - key: uri
+                path: uri
+        - name: jwt-secret
+          secret:
+            secretName: nurse-training-app
+            items:
+              - key: JWT_SECRET
+                path: JWT_SECRET
+        - name: rabbitmq
+          secret:
+            secretName: rabbitmq
+            items:
+              - key: uri
+                path: uri
+        - name: s3
+          secret:
+            secretName: nurse-training
+            items:
+              - key: AWS_ACCESS_KEY_ID
+                path: access-key-id
+              - key: AWS_SECRET_ACCESS_KEY
+                path: secret-access-key
+        - name: service-ca
+          configMap:
+            name: openshift-service-ca.crt

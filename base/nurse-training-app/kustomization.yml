@@ -7,27 +7,5 @@ resources:
   - cms.yml
   - courses.yml
   - docs.yml
-  - image-tag.yml
-
-replacements:
-  - source:
-      kind: ConfigMap
-      name: image-tag
-      fieldPath: data.tag
-    targets:
-      - select:
-          kind: Deployment
-        reject:
-          - name: haproxy
-        fieldPaths:
-          - spec.template.spec.containers.*.image
-        options:
-          delimiter: ":"
-          index: 1
-      - select:
-          kind: Job
-        fieldPaths:
-          - spec.template.spec.containers.*.image
-        options:
-          delimiter: ":"
-          index: 1
+  - frontend.yml
+  - queue-worker.yml
