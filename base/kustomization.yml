@@ -14,3 +14,4 @@ resources:
   - nurse-training-app
   - haproxy
   - network-policies
+  - pod-monitors

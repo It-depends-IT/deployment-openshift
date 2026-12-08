@@ -18,6 +18,13 @@ spec:
               policy-group.network.openshift.io/host-network: ""
       ports:
         - port: 8080
+    - from:
+        # OpenShift's Prometheus for user workloads.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 8404
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -158,3 +165,9 @@ spec:
               app: queue-worker
       ports:
         - port: 5672
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 15692

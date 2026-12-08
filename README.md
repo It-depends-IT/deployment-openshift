@@ -36,14 +36,14 @@ rolls the HAProxy pod automatically.
   rejects pods that ask for others, so `runAsUser`, `runAsGroup` and `fsGroup` are left out. The same
   goes for the `podSecurityContext` (AppArmor) patch on the postgres Cluster.
 - **Network policies**: HAProxy accepts traffic from the OpenShift router instead of Traefik in
-  `kube-system`, and there are no rules for Prometheus.
+  `kube-system`, and Prometheus is in `openshift-user-workload-monitoring`.
 - **Storage**: every volume uses the `berry-storage-block` StorageClass.
 - **S3**: a bucket on the cluster's object storage (`base/s3`) replaces SeaweedFS.
 - **Environments**: only test and prod, there is no staging.
 - **Smaller**: 2 postgres instances instead of 3, and lower requests and limits, see [Quota](#quota).
 - **Keycloak instead of authentik**: the platform provides the Keycloak operator, see [Keycloak](#keycloak).
-- **No cluster-wide parts**: `monitoring`, `base/pod-monitors` and `cluster-ingress` aren't
-  deployed here. Argo CD itself is provided by the platform, including its Route.
+- **No cluster-wide parts**: `monitoring` and `cluster-ingress` aren't deployed here. Argo CD, Prometheus
+  and Grafana are provided by the platform, see [Grafana](#grafana).
 
 ## Quota
 
@@ -192,10 +192,26 @@ oc -n env-group1-sso extract secret/keycloak-env-group1-initial-admin --to=-
 That account is meant to be temporary: create your own admin user with it, then delete it. Realms,
 clients and users are managed in Keycloak, not in this repo, and the app doesn't use Keycloak yet.
 
+## Grafana
+
+Grafana runs in `env-group1-grafana`, at
+`https://grafana-route-env-group1-grafana.apps.inholland-minor.openshift.eu` (log in with GitHub). The
+`grafana` capability of the Paas creates it, including the `env-group1-prometheus` datasource, as
+described in the [Grafana workshop](https://github.com/InHolland-Cloud-Minor-2627/workshop/blob/main/grafana.md).
+This repo adds:
+
+- `base/pod-monitors`: lets OpenShift's Prometheus scrape postgres, HAProxy and RabbitMQ in test and
+  prod. The app services don't expose metrics.
+- `grafana/`: the CloudNativePG and HAProxy dashboards from the k3s deployment, limited to the
+  `env-group1-*` namespaces. The other k3s dashboards need Loki or cover the whole cluster.
+
+The operator puts the dashboards in Grafana and overwrites changes made there, so edit them in
+`grafana/dashboards`.
+
 ## Argo CD
 
 The Applications are in [It-depends-IT/argocd-openshift](https://github.com/It-depends-IT/argocd-openshift),
-including the one for Keycloak (`keycloak.yml`).
+including the ones for Keycloak (`keycloak.yml`) and Grafana (`grafana.yml`).
 
 Each environment needs its own Application, with its own name, in the `env-group1-argocd` namespace.
 For prod:
