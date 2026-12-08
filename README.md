@@ -201,8 +201,7 @@ Don't use `CreateNamespace=true` as on k3s: the namespaces belong to the Paas op
 ## Updating images
 
 The app images are pinned by tag and digest in the `images:` list of `overlays/<env>/kustomization.yml`:
-`develop` for test and `latest` for prod (the frontend in test follows
-`pre-release`). Argo CD Image Updater only runs on the k3s cluster and only writes to the
+`develop` for test and `latest` for prod. Argo CD Image Updater only runs on the k3s cluster and only writes to the
 `deployment` repo, so nothing updates them here automatically. To take over the versions that run on
 k3s, with an up-to-date checkout of `deployment` next to this repo:
 
