@@ -9,7 +9,7 @@ resources:
 images:
   - name: ghcr.io/it-depends-it/nurse-training-app-auth
     newTag: develop
-    digest: sha256:aa2a21c73b53f1b61c0affb71a096ec044a716b5426dfaac685efe5615c7df35
+    digest: sha256:e4508912ee54894d05c1e653388d3ba3680b25c055bbfec90b685c4466dc2123
   - name: ghcr.io/it-depends-it/nurse-training-app-cms
     newTag: develop
     digest: sha256:ea11458cbe97ce3c52320a087e6acdd58fd2abbe958ecb3f660b458e77e375b6
