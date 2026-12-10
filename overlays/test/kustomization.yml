@@ -29,6 +29,12 @@ images:
     newTag: pre-release
     digest: sha256:9c122316ea2139f675bcb7611a1fb01f7c621709a4b4fd0dd28cf939ceb4e9ab
 
+configMapGenerator:
+  - name: public-url
+    behavior: merge
+    literals:
+      - PUBLIC_URL=https://nurse-training-app-env-group1-test.apps.inholland-minor.openshift.eu
+
 patches:
   - target:
       kind: Route

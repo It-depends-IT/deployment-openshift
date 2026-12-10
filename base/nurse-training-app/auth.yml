@@ -58,6 +58,13 @@ spec:
               value: /secrets/app/TURNSTILE_SECRET_KEY
             - name: RABBITMQ_URL_FILE
               value: /secrets/rabbitmq/uri
+            - name: PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: public-url
+                  key: PUBLIC_URL
+            - name: CDN_PUBLIC_URL
+              value: $(PUBLIC_URL)/cdn
           readinessProbe:
             httpGet:
               path: /api/auth/openapi.json

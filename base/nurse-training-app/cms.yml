@@ -56,6 +56,37 @@ spec:
               value: /secrets/app/JWT_SECRET
             - name: RABBITMQ_URL_FILE
               value: /secrets/rabbitmq/uri
+            - name: PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: public-url
+                  key: PUBLIC_URL
+            - name: CDN_PUBLIC_URL
+              value: $(PUBLIC_URL)/cdn
+            - name: CDN_BUCKET_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: nurse-training-cdn
+                  key: BUCKET_HOST
+            - name: CDN_S3_ENDPOINT
+              value: https://$(CDN_BUCKET_HOST)
+            - name: CDN_S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: nurse-training-cdn
+                  key: BUCKET_NAME
+            - name: CDN_S3_USE_PATH_STYLE
+              value: "true"
+            - name: CDN_S3_ACCESS_KEY_ID_FILE
+              value: /secrets/s3-cdn/access-key-id
+            - name: CDN_S3_SECRET_ACCESS_KEY_FILE
+              value: /secrets/s3-cdn/secret-access-key
+            - name: CDN_S3_SET_PUBLIC_POLICY
+              value: "true"
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: when_required
+            - name: SSL_CERT_DIR
+              value: /etc/ssl/service-ca
           readinessProbe:
             httpGet:
               path: /api/cms/openapi.json
@@ -76,6 +107,12 @@ spec:
               readOnly: true
             - name: rabbitmq
               mountPath: /secrets/rabbitmq
+              readOnly: true
+            - name: s3-cdn
+              mountPath: /secrets/s3-cdn
+              readOnly: true
+            - name: service-ca
+              mountPath: /etc/ssl/service-ca
               readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
@@ -108,3 +145,14 @@ spec:
             items:
               - key: uri
                 path: uri
+        - name: s3-cdn
+          secret:
+            secretName: nurse-training-cdn
+            items:
+              - key: AWS_ACCESS_KEY_ID
+                path: access-key-id
+              - key: AWS_SECRET_ACCESS_KEY
+                path: secret-access-key
+        - name: service-ca
+          configMap:
+            name: openshift-service-ca.crt

@@ -9,3 +9,8 @@ resources:
   - docs.yml
   - frontend.yml
   - queue-worker.yml
+
+configMapGenerator:
+  - name: public-url
+    literals:
+      - PUBLIC_URL=https://nurse-training-app-env-group1-showcase.apps.inholland-minor.openshift.eu

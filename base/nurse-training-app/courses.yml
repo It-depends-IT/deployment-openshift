@@ -74,11 +74,15 @@ spec:
               value: /secrets/s3/access-key-id
             - name: S3_SECRET_ACCESS_KEY_FILE
               value: /secrets/s3/secret-access-key
-            # Not every S3 server accepts the checksum trailers the AWS SDK adds by default.
+            - name: PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: public-url
+                  key: PUBLIC_URL
+            - name: S3_PUBLIC_ENDPOINT
+              value: $(PUBLIC_URL)
             - name: AWS_REQUEST_CHECKSUM_CALCULATION
               value: when_required
-            # The S3 certificate is signed by the cluster's service CA. Go loads this
-            # directory on top of the image's own CA bundle.
             - name: SSL_CERT_DIR
               value: /etc/ssl/service-ca
           readinessProbe:

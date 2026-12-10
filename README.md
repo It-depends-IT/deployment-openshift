@@ -8,7 +8,7 @@ on the school OpenShift cluster. This is the OpenShift version of
 |------------|------------------------|--------------------------------------------------------|
 | postgres   | CNPG Cluster (2 inst.) | `ghcr.io/cloudnative-pg/postgresql` (pinned in `postgres.yml`) |
 | rabbitmq   | StatefulSet (1 inst.)  | `docker.io/library/rabbitmq` (pinned in `rabbitmq.yml`) |
-| s3         | ObjectBucketClaim      | none, the bucket is on the cluster's object storage    |
+| s3         | 2 ObjectBucketClaims   | none, the buckets are on the cluster's object storage  |
 | db-manager | Job (Argo CD Sync hook)| `ghcr.io/it-depends-it/nurse-training-app-db-manager`  |
 | auth       | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-auth`        |
 | cms        | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-cms`         |
@@ -25,8 +25,8 @@ on the school OpenShift cluster. This is the OpenShift version of
 
 Each environment has a single Route (`base/haproxy/route.yml`, TLS terminated by the OpenShift router)
 pointing at HAProxy, which routes by path (`base/haproxy/haproxy.cfg`): `/api/auth`, `/api/cms`,
-`/api/courses` and `/api/docs` (Swagger UI) go to their service, and everything else goes to
-`frontend`. The config is generated into a ConfigMap with a hash suffix, so editing `haproxy.cfg`
+`/api/courses` and `/api/docs` (Swagger UI) go to their service, `/cdn/` and pre-signed links to
+the storage bucket go to the object storage (see [S3](#s3)), and everything else goes to `frontend`. The config is generated into a ConfigMap with a hash suffix, so editing `haproxy.cfg`
 rolls the HAProxy pod automatically.
 
 ## Differences from the k3s deployment
@@ -38,7 +38,8 @@ rolls the HAProxy pod automatically.
 - **Network policies**: HAProxy accepts traffic from the OpenShift router instead of Traefik in
   `kube-system`, and Prometheus is in `openshift-user-workload-monitoring`.
 - **Storage**: every volume uses the `berry-storage-block` StorageClass.
-- **S3**: a bucket on the cluster's object storage (`base/s3`) replaces SeaweedFS.
+- **S3**: two buckets on the cluster's object storage (`base/s3`) replace SeaweedFS. The CDN bucket is
+  made public by a bucket policy that cms sets, instead of an anonymous identity in `s3.json`.
 - **Environments**: only test and prod, there is no staging.
 - **Smaller**: 2 postgres instances instead of 3, and lower requests and limits, see [Quota](#quota).
 - **Keycloak instead of authentik**: the platform provides the Keycloak operator, see [Keycloak](#keycloak).
@@ -121,20 +122,39 @@ The user is only created when the volume is empty, so changing the password late
 `rabbitmqctl change_password nurse <new>` in the pod as well as updating the secret. For the
 management UI, `oc -n env-group1-test port-forward rabbitmq-0 15672` and open `http://localhost:15672`.
 
-Course certificates are stored in a bucket on the cluster's object storage (NooBaa). The
-`nurse-training` `ObjectBucketClaim` (`base/s3/bucket.yml`) requests it from the `grape-storage-object`
-StorageClass. The provisioner then creates the bucket, a `nurse-training` ConfigMap with its host and
-generated name, and a `nurse-training` Secret with its keys, so there is nothing to create by hand.
-courses and queue-worker can't start until both exist. They trust the S3 certificate through
-`openshift-service-ca.crt`, a ConfigMap that OpenShift puts in every namespace.
+### S3
 
-Deleting the claim deletes the bucket and every certificate in it. The claim is therefore annotated
-with `Prune=false,Delete=false`, so Argo CD doesn't delete it, not even when it is removed from git.
+Files are stored in two buckets on the cluster's object storage (NooBaa), each requested by an
+`ObjectBucketClaim` (`base/s3/bucket.yml`) from the `grape-storage-object` StorageClass:
 
-To check that the bucket is ready (`Bound`):
+| Claim                | Holds                                | Written by   | Read by browsers through |
+|----------------------|--------------------------------------|--------------|--------------------------|
+| `nurse-training`     | course certificates (private)        | queue-worker | pre-signed links only: `https://<host>/<bucket>/<key>?X-Amz-Signature=...` |
+| `nurse-training-cdn` | uploaded assets, like logos (public) | cms          | `https://<host>/cdn/<key>`, no token or signature |
+
+For each claim the provisioner creates the bucket, a ConfigMap with its host and generated name, and
+a Secret with its keys, all named after the claim, so there is nothing to create by hand. The pods
+that use a bucket (and HAProxy, which needs the names and host) can't start until they exist. They
+trust the S3 certificate through `openshift-service-ca.crt`, a ConfigMap that OpenShift puts in every
+namespace.
+
+At startup cms puts a bucket policy on the CDN bucket that lets anyone `s3:GetObject`, but not list
+it (`CDN_S3_SET_PUBLIC_POLICY`). HAProxy maps `/cdn/<key>` onto the CDN bucket and sends it without
+credentials, drops the query string, caches the files for 5 minutes and adds `nosniff` and a
+sandboxing CSP. cms stores every file under a new key with `Cache-Control: public, max-age=31536000,
+immutable`, so browsers keep them too. HAProxy only forwards requests for the storage bucket that carry
+`X-Amz-Signature`, with the Host unchanged because it is part of the signature, and doesn't cache
+them. The base URL of both is `PUBLIC_URL` in the `public-url` ConfigMap
+(`base/nurse-training-app/kustomization.yml`), which each overlay sets to its Route host.
+
+Deleting a claim deletes the bucket and every file in it. The claims are therefore annotated
+with `Prune=false,Delete=false`, so Argo CD doesn't delete them, not even when they are removed from git.
+
+To check that the buckets are ready (`Bound`), and that the CDN bucket is public:
 
 ```sh
-oc -n env-group1-test get obc nurse-training -o jsonpath='{.status.phase}'
+oc -n env-group1-test get obc nurse-training nurse-training-cdn -o custom-columns=NAME:.metadata.name,PHASE:.status.phase
+oc -n env-group1-test logs deploy/cms | grep -i cdn   # a warning means the policy couldn't be set
 ```
 
 queue-worker (`base/nurse-training-app/queue-worker.yml`) takes certificate jobs from RabbitMQ,
@@ -161,7 +181,7 @@ Changing it needs a restart of queue-worker.
 
 Argo CD syncs in waves and waits for each wave to be healthy before starting the next:
 
-1. `postgres` CNPG Cluster, `rabbitmq` StatefulSet and `nurse-training` ObjectBucketClaim (wave -2)
+1. `postgres` CNPG Cluster, `rabbitmq` StatefulSet and the `nurse-training` and `nurse-training-cdn` ObjectBucketClaims (wave -2)
 2. `db-manager` Job (wave -1, Sync hook), which runs the schema migrations and has to complete
 3. everything else (wave 0)
 
