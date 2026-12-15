@@ -228,6 +228,12 @@ This repo adds:
 The operator puts the dashboards in Grafana and overwrites changes made there, so edit them in
 `grafana/dashboards`.
 
+The Paas datasource sets the scrape interval to 5s, but everything is scraped every 30s. Grafana
+then makes `$__rate_interval` too short for `rate()` and `increase()` to find two samples, and the
+panel stays empty. Every panel that uses `$__rate_interval` therefore has a minimum interval of `1m`
+(`interval` on the panel in `cnpg.json`, `queryOptions.interval` in `haproxy.json`). Give new panels
+the same.
+
 ## Argo CD
 
 The Applications are in [It-depends-IT/argocd-openshift](https://github.com/It-depends-IT/argocd-openshift),

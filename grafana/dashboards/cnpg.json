@@ -2492,7 +2492,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -2583,7 +2584,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -2685,7 +2687,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -2766,7 +2769,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -2857,7 +2861,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -2937,7 +2942,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -3108,7 +3114,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -3300,7 +3307,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -3480,7 +3488,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -3651,7 +3660,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
@@ -3742,7 +3752,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "row",
@@ -4204,7 +4215,8 @@
           "range": true,
           "format": "time_series"
         }
-      ]
+      ],
+      "interval": "1m"
     },
     {
       "type": "timeseries",
