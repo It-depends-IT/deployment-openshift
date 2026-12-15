@@ -29,6 +29,8 @@ spec:
           env:
             - name: DATABASE_URL_FILE
               value: /secrets/postgres/uri
+            - name: VALKEY_URL_FILE
+              value: /secrets/valkey/uri
             - name: PGSSLMODE
               value: require
             - name: SEED_DATABASE
@@ -36,6 +38,9 @@ spec:
           volumeMounts:
             - name: postgres-app
               mountPath: /secrets/postgres
+              readOnly: true
+            - name: valkey
+              mountPath: /secrets/valkey
               readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
@@ -53,6 +58,12 @@ spec:
         - name: postgres-app
           secret:
             secretName: postgres-app
+            items:
+              - key: uri
+                path: uri
+        - name: valkey
+          secret:
+            secretName: valkey
             items:
               - key: uri
                 path: uri

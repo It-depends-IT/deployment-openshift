@@ -802,7 +802,7 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "haproxy_backend_response_time_average_seconds{namespace=~\"$namespace\",proxy=~\"$backend\"}",
+                            "expr": "avg by (proxy) (haproxy_backend_response_time_average_seconds{namespace=~\"$namespace\",proxy=~\"$backend\"})",
                             "legendFormat": "{{proxy}} response"
                           },
                           "version": "v0"
@@ -821,7 +821,7 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "haproxy_backend_connect_time_average_seconds{namespace=~\"$namespace\",proxy=~\"$backend\"}",
+                            "expr": "avg by (proxy) (haproxy_backend_connect_time_average_seconds{namespace=~\"$namespace\",proxy=~\"$backend\"})",
                             "legendFormat": "{{proxy}} connect"
                           },
                           "version": "v0"
@@ -938,7 +938,7 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "haproxy_backend_current_sessions{namespace=~\"$namespace\",proxy=~\"$backend\"}",
+                            "expr": "sum by (proxy) (haproxy_backend_current_sessions{namespace=~\"$namespace\",proxy=~\"$backend\"})",
                             "legendFormat": "{{proxy}} sessions"
                           },
                           "version": "v0"
@@ -957,7 +957,7 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "haproxy_backend_current_queue{namespace=~\"$namespace\",proxy=~\"$backend\"}",
+                            "expr": "sum by (proxy) (haproxy_backend_current_queue{namespace=~\"$namespace\",proxy=~\"$backend\"})",
                             "legendFormat": "{{proxy}} queued"
                           },
                           "version": "v0"
@@ -1370,8 +1370,8 @@
                           "kind": "DataQuery",
                           "spec": {
                             "editorMode": "code",
-                            "expr": "haproxy_process_uptime_seconds{namespace=~\"$namespace\",app=\"haproxy\"}",
-                            "legendFormat": "",
+                            "expr": "min by (namespace) (haproxy_process_uptime_seconds{namespace=~\"$namespace\",app=\"haproxy\"})",
+                            "legendFormat": "{{namespace}}",
                             "range": true
                           },
                           "version": "v0"
@@ -1384,7 +1384,7 @@
                   "transformations": []
                 }
               },
-              "description": "",
+              "description": "Uptime of the most recently started haproxy instance, so a restart or a scale-up shows here.",
               "id": 2,
               "links": [],
               "title": "Uptime",
@@ -1448,8 +1448,8 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "max by (proxy, server) (haproxy_server_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"UP\"})",
-                            "legendFormat": "{{proxy}}/{{server}}"
+                            "expr": "min by (namespace, proxy, server) (haproxy_server_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"UP\"} unless on (namespace, pod, proxy, server) (haproxy_server_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"MAINT\"} == 1))",
+                            "legendFormat": "{{namespace}} {{proxy}}/{{server}}"
                           },
                           "version": "v0"
                         },
@@ -1461,7 +1461,7 @@
                   "transformations": []
                 }
               },
-              "description": "",
+              "description": "server-template slots that have a pod behind them. Unused slots (MAINT) are hidden. A slot is green only when every haproxy instance sees it UP.",
               "id": 21,
               "links": [],
               "title": "Server health",
@@ -1635,8 +1635,8 @@
                           "kind": "DataQuery",
                           "spec": {
                             "editorMode": "code",
-                            "expr": "haproxy_process_current_connections{namespace=~\"$namespace\",app=\"haproxy\"}",
-                            "legendFormat": "",
+                            "expr": "sum by (namespace) (haproxy_process_current_connections{namespace=~\"$namespace\",app=\"haproxy\"})",
+                            "legendFormat": "{{namespace}}",
                             "range": true
                           },
                           "version": "v0"
@@ -1649,7 +1649,7 @@
                   "transformations": []
                 }
               },
-              "description": "",
+              "description": "Open connections summed over all haproxy instances (each instance counts its own metrics scrape).",
               "id": 4,
               "links": [],
               "title": "Current connections",
@@ -1800,7 +1800,7 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "count(haproxy_backend_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"UP\"} == 0) or vector(0)",
+                            "expr": "count(min by (namespace, proxy) (haproxy_backend_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"UP\"}) == 0) or vector(0)",
                             "legendFormat": ""
                           },
                           "version": "v0"
@@ -1880,7 +1880,7 @@
                           "group": "prometheus",
                           "kind": "DataQuery",
                           "spec": {
-                            "expr": "count(haproxy_server_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"DOWN\"} == 1) or vector(0)",
+                            "expr": "count(max by (namespace, proxy, server) (haproxy_server_status{namespace=~\"$namespace\",proxy=~\"$backend\",state=\"DOWN\"}) == 1) or vector(0)",
                             "legendFormat": ""
                           },
                           "version": "v0"
@@ -2217,19 +2217,6 @@
                             "x": 12,
                             "y": 8
                           }
-                        },
-                        {
-                          "kind": "GridLayoutItem",
-                          "spec": {
-                            "element": {
-                              "kind": "ElementReference",
-                              "name": "panel-21"
-                            },
-                            "height": 7,
-                            "width": 24,
-                            "x": 0,
-                            "y": 16
-                          }
                         }
                       ]
                     }
@@ -2336,7 +2323,21 @@
                   "layout": {
                     "kind": "GridLayout",
                     "spec": {
-                      "items": []
+                      "items": [
+                        {
+                          "kind": "GridLayoutItem",
+                          "spec": {
+                            "element": {
+                              "kind": "ElementReference",
+                              "name": "panel-21"
+                            },
+                            "height": 16,
+                            "width": 24,
+                            "x": 0,
+                            "y": 0
+                          }
+                        }
+                      ]
                     }
                   },
                   "title": "Servers"

@@ -6,8 +6,9 @@ on the school OpenShift cluster. This is the OpenShift version of
 
 | Component  | Kind                   | Image                                                  |
 |------------|------------------------|--------------------------------------------------------|
-| postgres   | CNPG Cluster (2 inst.) | `ghcr.io/cloudnative-pg/postgresql` (pinned in `postgres.yml`) |
+| postgres   | CNPG Cluster (1 inst.) | `ghcr.io/cloudnative-pg/postgresql` (pinned in `postgres.yml`) |
 | rabbitmq   | StatefulSet (1 inst.)  | `docker.io/library/rabbitmq` (pinned in `rabbitmq.yml`) |
+| valkey     | Deployment (1 inst.)   | `docker.io/valkey/valkey` (pinned in `valkey.yml`)     |
 | s3         | 2 ObjectBucketClaims   | none, the buckets are on the cluster's object storage  |
 | db-manager | Job (Argo CD Sync hook)| `ghcr.io/it-depends-it/nurse-training-app-db-manager`  |
 | auth       | Deployment + Service   | `ghcr.io/it-depends-it/nurse-training-app-auth`        |
@@ -29,6 +30,29 @@ pointing at HAProxy, which routes by path (`base/haproxy/haproxy.cfg`): `/api/au
 the storage bucket go to the object storage (see [S3](#s3)), and everything else goes to `frontend`. The config is generated into a ConfigMap with a hash suffix, so editing `haproxy.cfg`
 rolls the HAProxy pod automatically.
 
+## Load balancing over the nodes
+
+auth, cms, courses, docs, frontend and HAProxy each have a HorizontalPodAutoscaler that keeps 2
+replicas and adds more when their CPU use averages over 75% of the request: up to 3 for auth, docs and
+HAProxy, up to 6 for cms, courses and frontend. A `topologySpreadConstraints` entry puts the replicas
+on different nodes (`DoNotSchedule`). It ignores nodes that are down or cordoned
+(`nodeTaintsPolicy: Honor`), so their pods move to the other nodes. It only counts pods of the
+current ReplicaSet (`matchLabelKeys: [pod-template-hash]`), so a rollout spreads too. Each has a
+PodDisruptionBudget with `maxUnavailable: 1`, so a node drain evicts one replica at a time.
+
+The OpenShift router sends requests to all HAProxy pods. HAProxy doesn't go through the app's
+ClusterIP Service: kube-proxy picks a pod per TCP connection, and HAProxy reuses keep-alive
+connections, so most requests would land on one pod. Each app has a second, headless Service
+(`<app>-pods`) that resolves to the IPs of its ready pods. HAProxy fills up to 6 servers per backend
+from that name (`server-template`), re-resolves it every 10s and sends each request to the pod with
+the fewest open connections (`balance leastconn`). It checks every pod over HTTP on the same path as
+its readiness probe. If connecting to one fails, it retries the request on another
+(`option redispatch`). docs still reaches the APIs through their normal Services.
+
+queue-worker stays at 1 replica. RabbitMQ would split messages between several workers. But
+`SendCertificate` checks `sent_at` before it mails and only sets it afterwards, so two workers
+handling a duplicate message at the same time could both send the email.
+
 ## Differences from the k3s deployment
 
 - **Route instead of Ingress**: `base/haproxy/route.yml` replaces `base/haproxy/ingress.yml`.
@@ -38,10 +62,12 @@ rolls the HAProxy pod automatically.
 - **Network policies**: HAProxy accepts traffic from the OpenShift router instead of Traefik in
   `kube-system`, and Prometheus is in `openshift-user-workload-monitoring`.
 - **Storage**: every volume uses the `berry-storage-block` StorageClass.
-- **S3**: two buckets on the cluster's object storage (`base/s3`) replace SeaweedFS. The CDN bucket is
-  made public by a bucket policy that cms sets, instead of an anonymous identity in `s3.json`.
+- **S3**: two buckets on the cluster's object storage (`base/s3`) replace RustFS. The CDN bucket is
+  made public by a bucket policy that cms sets, instead of by the RustFS setup hook.
 - **Environments**: only test and prod, there is no staging.
-- **Smaller**: 2 postgres instances instead of 3, and lower requests and limits, see [Quota](#quota).
+- **Smaller**: 1 postgres instance instead of 3, and lower requests and limits, see [Quota](#quota).
+  With no replica to read from, the apps don't get `DATABASE_READ_HOST` and read everything from
+  `postgres-rw`, and the synchronous replication settings are left out.
 - **Keycloak instead of authentik**: the platform provides the Keycloak operator, see [Keycloak](#keycloak).
 - **No cluster-wide parts**: `monitoring` and `cluster-ingress` aren't deployed here. Argo CD, Prometheus
   and Grafana are provided by the platform, see [Grafana](#grafana).
@@ -49,21 +75,22 @@ rolls the HAProxy pod automatically.
 ## Quota
 
 Test and prod share the quota of the `env-group1` Paas (`cluster/env-group1.yaml` in the bhr-paas
-repo):
+repo). Per environment at the minimum number of replicas, and with every autoscaler at its maximum:
 
-|                    | Per environment | Both   | Plus one environment rolling | Quota   |
-|--------------------|-----------------|--------|------------------------------|---------|
-| `requests.cpu`     | 1010m           | 2020m  | 2330m                        | 3000m   |
-| `requests.memory`  | 1436Mi          | 2872Mi | 3352Mi                       | 5120Mi  |
-| `limits.memory`    | 3192Mi          | 6384Mi | 7664Mi                       | 10240Mi |
-| `requests.storage` | 5Gi             | 10Gi   | 10Gi                         | 20Gi    |
+|                    | Per environment | Both   | Both fully scaled out | Quota   |
+|--------------------|-----------------|--------|-----------------------|---------|
+| `requests.cpu`     | 1030m           | 2060m  | 3240m                 | 5000m   |
+| `requests.memory`  | 1582Mi          | 3164Mi | 4956Mi                | 8192Mi  |
+| `limits.memory`    | 3836Mi          | 7672Mi | 12024Mi               | 12288Mi |
+| `requests.storage` | 3Gi             | 6Gi    | 6Gi                   | 30Gi    |
 
 The table includes the `plugin-barman-cloud` backup sidecar that the platform adds to every postgres
 pod. It isn't in these manifests and gets the namespace's default resources (150m CPU, 150Mi memory,
 350Mi memory limit).
 
 A rolling update starts the new pods before it stops the old ones, so roll out one environment at a
-time. Don't lower the memory limit of auth or db-manager: hashing a password with argon2 takes 64 MiB.
+time. With both environments fully scaled out, `limits.memory` has no room left for that or for
+db-manager: their pods are refused until the autoscalers scale back down. Don't lower the memory limit of auth or db-manager: hashing a password with argon2 takes 64 MiB.
 
 ## Prerequisites (per namespace)
 
@@ -91,9 +118,9 @@ Postgres runs as a CloudNativePG `Cluster` named `postgres`. The operator create
 and exposes the primary as the `postgres-rw` service. The apps and db-manager read their credentials
 from `postgres-app`.
 
-The Cluster has 2 instances: a primary and a replica that streams its WAL. When the primary goes
-down, the operator promotes the replica and points `postgres-rw` at it. `enablePDB` adds a
-PodDisruptionBudget, so a node drain switches the primary over first instead of taking it down.
+The Cluster has a single instance, to stay within the quota, so it has no PodDisruptionBudget
+(`enablePDB: false`): with one instance that budget would block every node drain. While the pod is
+restarted or moved, the apps can't reach the database.
 
 The primary isn't always `postgres-1`. For a superuser shell on the current one:
 
@@ -121,6 +148,39 @@ done
 The user is only created when the volume is empty, so changing the password later means
 `rabbitmqctl change_password nurse <new>` in the pod as well as updating the secret. For the
 management UI, `oc -n env-group1-test port-forward rabbitmq-0 15672` and open `http://localhost:15672`.
+
+The **RabbitMQ** dashboard in Grafana shows its health and alarms, every queue with its depth and
+consumers, message and dead-letter rates, connections, and memory and disk against their alarm
+levels. The per-queue panels come from a second scrape of `/metrics/detailed`. The **Nurse Training
+App** dashboard has a Queue worker row: jobs waiting and in progress, failed jobs (in the `*.dead`
+queues), the number of workers, their CPU, and what they call.
+
+Valkey (`base/valkey`) is the cache shared by auth, cms, courses, queue-worker and db-manager,
+reachable as `valkey:6379`. It holds API responses, checked sessions and permissions, and keeps
+nothing on disk: a restart only empties the cache. While it is down the apps read everything from
+postgres. Its eviction policy must stay `volatile-lru`: the apps keep the version of each kind of
+data in keys without a TTL, and evicting those could make stale entries valid again. The password
+comes from the `valkey` secret, which is kept out of git and has to exist before Valkey and the apps
+can start: `valkey.conf` is passed to `valkey-server`, and the apps read `uri` through
+`VALKEY_URL_FILE`. Create it per namespace, with a hex password so the URI needs no escaping:
+
+```sh
+for ns in env-group1-test env-group1-prod; do
+  password="$(openssl rand -hex 32)"
+  oc -n "$ns" create secret generic valkey \
+    --from-literal=valkey.conf="requirepass ${password}" \
+    --from-literal=uri="redis://:${password}@valkey:6379/0"
+done
+```
+
+Valkey's metrics come from a [redis_exporter](https://github.com/oliver006/redis_exporter) sidecar
+on port 9121. Its image has no shell, so an init container copies the password from `valkey.conf`
+into the JSON password file the exporter reads (`REDIS_PASSWORD_FILE`, on an in-memory volume), which
+keeps the secret out of its environment. A `hostAliases` entry points `valkey` at `127.0.0.1` inside
+the pod, so it scrapes its own Valkey without going through the Service.
+
+After changing the password, restart Valkey and the apps:
+`oc -n env-group1-test rollout restart deploy/valkey deploy/auth deploy/cms deploy/courses deploy/queue-worker`.
 
 ### S3
 
@@ -181,7 +241,7 @@ Changing it needs a restart of queue-worker.
 
 Argo CD syncs in waves and waits for each wave to be healthy before starting the next:
 
-1. `postgres` CNPG Cluster, `rabbitmq` StatefulSet and the `nurse-training` and `nurse-training-cdn` ObjectBucketClaims (wave -2)
+1. `postgres` CNPG Cluster, `rabbitmq` StatefulSet, `valkey` and the `nurse-training` and `nurse-training-cdn` ObjectBucketClaims (wave -2)
 2. `db-manager` Job (wave -1, Sync hook), which runs the schema migrations and has to complete
 3. everything else (wave 0)
 
@@ -220,10 +280,14 @@ Grafana runs in `env-group1-grafana`, at
 described in the [Grafana workshop](https://github.com/InHolland-Cloud-Minor-2627/workshop/blob/main/grafana.md).
 This repo adds:
 
-- `base/pod-monitors`: lets OpenShift's Prometheus scrape postgres, HAProxy and RabbitMQ in test and
-  prod. The app services don't expose metrics.
-- `grafana/`: the CloudNativePG and HAProxy dashboards from the k3s deployment, limited to the
-  `env-group1-*` namespaces. The other k3s dashboards need Loki or cover the whole cluster.
+- `base/pod-monitors`: lets OpenShift's Prometheus scrape postgres, HAProxy, RabbitMQ (port 15692,
+  `/metrics` and per queue `/metrics/detailed`), Valkey (port 9121) and the Go services auth, cms, courses and queue-worker (port 9464, which is in no Service) in
+  test and prod. The network policies only let `openshift-user-workload-monitoring` reach those ports.
+- `grafana/`: the CloudNativePG, HAProxy, Nurse Training App, RabbitMQ and Valkey dashboards from the k3s
+  deployment, limited to the `env-group1-*` namespaces and using the `env-group1-prometheus`
+  datasource. The other k3s dashboards need Loki or cover the whole cluster. The k3s README describes
+  the rows of the Nurse Training App dashboard. Its "pods reading from the primary" panel stays empty
+  here, because the apps have no read replica.
 
 The operator puts the dashboards in Grafana and overwrites changes made there, so edit them in
 `grafana/dashboards`.

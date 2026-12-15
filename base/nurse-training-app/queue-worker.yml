@@ -27,9 +27,17 @@ spec:
       containers:
         - name: queue-worker
           image: ghcr.io/it-depends-it/nurse-training-app-queue-worker
+          ports:
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
           env:
+            - name: METRICS_PORT
+              value: "9464"
             - name: DATABASE_URL_FILE
               value: /secrets/postgres/uri
+            - name: VALKEY_URL_FILE
+              value: /secrets/valkey/uri
             - name: PGSSLMODE
               value: require
             - name: RABBITMQ_URL_FILE
@@ -79,6 +87,9 @@ spec:
             - name: postgres-app
               mountPath: /secrets/postgres
               readOnly: true
+            - name: valkey
+              mountPath: /secrets/valkey
+              readOnly: true
             - name: rabbitmq
               mountPath: /secrets/rabbitmq
               readOnly: true
@@ -107,6 +118,12 @@ spec:
         - name: postgres-app
           secret:
             secretName: postgres-app
+            items:
+              - key: uri
+                path: uri
+        - name: valkey
+          secret:
+            secretName: valkey
             items:
               - key: uri
                 path: uri

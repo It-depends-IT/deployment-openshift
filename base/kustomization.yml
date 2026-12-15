@@ -10,6 +10,7 @@ labels:
 resources:
   - postgres
   - rabbitmq
+  - valkey
   - s3
   - nurse-training-app
   - haproxy

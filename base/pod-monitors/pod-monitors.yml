@@ -39,3 +39,42 @@ spec:
   podMetricsEndpoints:
     - port: metrics
       interval: 30s
+    - port: metrics
+      path: /metrics/detailed
+      interval: 30s
+      params:
+        family:
+          - queue_coarse_metrics
+          - queue_consumer_count
+          - queue_metrics
+      relabelings:
+        - targetLabel: endpoint
+          replacement: metrics-detailed
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: valkey
+spec:
+  selector:
+    matchLabels:
+      app: valkey
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: nurse-training-app
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [auth, cms, courses, queue-worker]
+  podTargetLabels:
+    - app
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s

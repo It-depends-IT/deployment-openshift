@@ -79,6 +79,12 @@ spec:
               app: docs
       ports:
         - port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 9464
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -99,6 +105,12 @@ spec:
               app: docs
       ports:
         - port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 9464
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -119,6 +131,12 @@ spec:
               app: docs
       ports:
         - port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 9464
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -139,6 +157,13 @@ spec:
     matchLabels:
       app: queue-worker
   policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 9464
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -171,3 +196,38 @@ spec:
               kubernetes.io/metadata.name: openshift-user-workload-monitoring
       ports:
         - port: 15692
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valkey
+spec:
+  podSelector:
+    matchLabels:
+      app: valkey
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: auth
+        - podSelector:
+            matchLabels:
+              app: cms
+        - podSelector:
+            matchLabels:
+              app: courses
+        - podSelector:
+            matchLabels:
+              app: queue-worker
+        - podSelector:
+            matchLabels:
+              app: db-manager
+      ports:
+        - port: 6379
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - port: 9121

@@ -5,6 +5,9 @@ namespace: env-group1-grafana
 
 resources:
   - cnpg.yml
+  - nurse-training-app.yml
+  - rabbitmq.yml
+  - valkey.yml
   - dashboards/haproxy.json
 
 configMapGenerator:
@@ -13,3 +16,18 @@ configMapGenerator:
       disableNameSuffixHash: true
     files:
       - dashboards/cnpg.json
+  - name: dashboard-nurse-training-app
+    options:
+      disableNameSuffixHash: true
+    files:
+      - dashboards/nurse-training-app.json
+  - name: dashboard-rabbitmq
+    options:
+      disableNameSuffixHash: true
+    files:
+      - dashboards/rabbitmq.json
+  - name: dashboard-valkey
+    options:
+      disableNameSuffixHash: true
+    files:
+      - dashboards/valkey.json

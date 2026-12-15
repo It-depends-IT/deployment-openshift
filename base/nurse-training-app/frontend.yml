@@ -14,6 +14,55 @@ spec:
       port: 8080
       targetPort: 8080
 ---
+kind: Service
+apiVersion: v1
+metadata:
+  name: frontend-pods
+  labels:
+    app: frontend
+spec:
+  clusterIP: None
+  selector:
+    app: frontend
+  ports:
+    - name: 8080-tcp
+      protocol: TCP
+      port: 8080
+      targetPort: 8080
+---
+kind: PodDisruptionBudget
+apiVersion: policy/v1
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: frontend
+---
+kind: HorizontalPodAutoscaler
+apiVersion: autoscaling/v2
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
 kind: Deployment
 apiVersion: apps/v1
 metadata:
@@ -21,7 +70,6 @@ metadata:
   labels:
     app: frontend
 spec:
-  replicas: 1
   selector:
     matchLabels:
       app: frontend
@@ -30,6 +78,16 @@ spec:
       labels:
         app: frontend
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app: frontend
+          matchLabelKeys:
+            - pod-template-hash
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

@@ -14,6 +14,55 @@ spec:
       port: 8080
       targetPort: 8080
 ---
+kind: Service
+apiVersion: v1
+metadata:
+  name: cms-pods
+  labels:
+    app: cms
+spec:
+  clusterIP: None
+  selector:
+    app: cms
+  ports:
+    - name: 8080-tcp
+      protocol: TCP
+      port: 8080
+      targetPort: 8080
+---
+kind: PodDisruptionBudget
+apiVersion: policy/v1
+metadata:
+  name: cms
+  labels:
+    app: cms
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: cms
+---
+kind: HorizontalPodAutoscaler
+apiVersion: autoscaling/v2
+metadata:
+  name: cms
+  labels:
+    app: cms
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cms
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
 kind: Deployment
 apiVersion: apps/v1
 metadata:
@@ -21,7 +70,6 @@ metadata:
   labels:
     app: cms
 spec:
-  replicas: 1
   selector:
     matchLabels:
       app: cms
@@ -30,6 +78,16 @@ spec:
       labels:
         app: cms
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app: cms
+          matchLabelKeys:
+            - pod-template-hash
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -43,13 +101,20 @@ spec:
           ports:
             - containerPort: 8080
               protocol: TCP
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
           env:
             - name: PORT
               value: "8080"
+            - name: METRICS_PORT
+              value: "9464"
             - name: GIN_MODE
               value: release
             - name: DATABASE_URL_FILE
               value: /secrets/postgres/uri
+            - name: VALKEY_URL_FILE
+              value: /secrets/valkey/uri
             - name: PGSSLMODE
               value: require
             - name: JWT_SECRET_FILE
@@ -102,6 +167,9 @@ spec:
             - name: postgres-app
               mountPath: /secrets/postgres
               readOnly: true
+            - name: valkey
+              mountPath: /secrets/valkey
+              readOnly: true
             - name: jwt-secret
               mountPath: /secrets/app
               readOnly: true
@@ -130,6 +198,12 @@ spec:
         - name: postgres-app
           secret:
             secretName: postgres-app
+            items:
+              - key: uri
+                path: uri
+        - name: valkey
+          secret:
+            secretName: valkey
             items:
               - key: uri
                 path: uri

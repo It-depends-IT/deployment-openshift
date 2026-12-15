@@ -1,0 +1,2957 @@
+{
+  "uid": "rabbitmq",
+  "title": "RabbitMQ",
+  "description": "RabbitMQ of the nurse training app: health and alarms, every queue, message rates, dead-lettering, connections and resources. Metrics come from the rabbitmq_prometheus plugin on port 15692; per-queue panels use /metrics/detailed.",
+  "tags": [
+    "rabbitmq",
+    "queue",
+    "kubernetes"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "weekStart": "",
+  "links": [
+    {
+      "title": "Nurse Training App",
+      "type": "link",
+      "url": "/d/nurse-training-app",
+      "icon": "dashboard",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false,
+      "asDropdown": false,
+      "tags": [],
+      "tooltip": "The apps that publish and consume the jobs"
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "namespace",
+        "label": "Namespace",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "env-group1-prometheus"
+        },
+        "query": {
+          "query": "label_values(rabbitmq_build_info, namespace)",
+          "refId": "namespace-var",
+          "qryType": 1
+        },
+        "definition": "label_values(rabbitmq_build_info, namespace)",
+        "refresh": 2,
+        "regex": "/^env-group1-/",
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      },
+      {
+        "type": "query",
+        "name": "pod",
+        "label": "Pod",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "env-group1-prometheus"
+        },
+        "query": {
+          "query": "label_values(rabbitmq_build_info{namespace=~\"$namespace\"}, pod)",
+          "refId": "pod-var",
+          "qryType": 1
+        },
+        "definition": "label_values(rabbitmq_build_info{namespace=~\"$namespace\"}, pod)",
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      },
+      {
+        "type": "query",
+        "name": "queue",
+        "label": "Queue",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "env-group1-prometheus"
+        },
+        "query": {
+          "query": "label_values(rabbitmq_detailed_queue_info{namespace=~\"$namespace\"}, queue)",
+          "refId": "queue-var",
+          "qryType": 1
+        },
+        "definition": "label_values(rabbitmq_detailed_queue_info{namespace=~\"$namespace\"}, queue)",
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Overview",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Up",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "RabbitMQ pods Prometheus can scrape: one per namespace.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "count(up{job=~\".+/rabbitmq\",endpoint=\"metrics\",namespace=~\"$namespace\",pod=~\"$pod\"} == 1) or vector(0)",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Uptime",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Time since RabbitMQ last started.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 3,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "min(rabbitmq_erlang_uptime_seconds{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Resource alarms",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Memory, disk or file descriptor alarms. While one is raised RabbitMQ blocks every publisher.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 6,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rabbitmq_alarms_memory_used_watermark{namespace=~\"$namespace\",pod=~\"$pod\"}) + sum(rabbitmq_alarms_free_disk_space_watermark{namespace=~\"$namespace\",pod=~\"$pod\"}) + sum(rabbitmq_alarms_file_descriptor_limit{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Messages ready",
+      "id": 5,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages waiting in all queues for a consumer.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 9,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 100
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rabbitmq_queue_messages_ready{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Unacked",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages handed to a consumer that hasn't acknowledged them yet: jobs in progress.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 12,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rabbitmq_queue_messages_unacked{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Published / s",
+      "id": 7,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages received from publishers.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 15,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rate(rabbitmq_global_messages_received_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "stat",
+      "title": "Acked / s",
+      "id": 8,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages consumers acknowledged: finished jobs.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 18,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rate(rabbitmq_global_messages_acknowledged_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "stat",
+      "title": "Version",
+      "id": 9,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "RabbitMQ version.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 21,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "name",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "count by (rabbitmq_version) (rabbitmq_build_info{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{rabbitmq_version}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Dead-lettered",
+      "id": 10,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages moved to a dead-letter queue over the selected range. With x-delivery-limit 5 this is a job that failed 5 times.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 0,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(increase(rabbitmq_global_messages_dead_lettered_delivery_limit_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__range])) + sum(increase(rabbitmq_global_messages_dead_lettered_rejected_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__range])) + sum(increase(rabbitmq_global_messages_dead_lettered_expired_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__range])) + sum(increase(rabbitmq_global_messages_dead_lettered_maxlen_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__range]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "In dead-letter queues",
+      "id": 11,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages sitting in the *.dead queues. Nothing consumes them: inspect them in the management UI.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 3,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(max by (namespace, queue) (rabbitmq_detailed_queue_messages{namespace=~\"$namespace\",queue=~\".*[.]dead\"})) or vector(0)",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Queues without consumers",
+      "id": 12,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Job queues (not *.dead) nobody consumes: messages there pile up until queue-worker is back.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 6,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "count(max by (namespace, queue) (rabbitmq_detailed_queue_consumers{namespace=~\"$namespace\",queue!~\".*[.]dead\"}) == 0) or vector(0)",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Consumers",
+      "id": 13,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Consumers on all queues: one per queue per queue-worker pod.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 9,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rabbitmq_consumers{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Connections",
+      "id": 14,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Open AMQP connections.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 12,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rabbitmq_connections{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Channels",
+      "id": 15,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Open channels.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 15,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum(rabbitmq_channels{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Memory used",
+      "id": 16,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Memory used as a share of the memory watermark. At 100% RabbitMQ raises a memory alarm and blocks publishers.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 18,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max(rabbitmq_process_resident_memory_bytes{namespace=~\"$namespace\",pod=~\"$pod\"} / rabbitmq_resident_memory_limit_bytes{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Free disk",
+      "id": 17,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Free space on the 1Gi volume. Below the disk limit RabbitMQ raises a disk alarm and blocks publishers.",
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 21,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 104857600
+              },
+              {
+                "color": "green",
+                "value": 314572800
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "min(rabbitmq_disk_space_available_bytes{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Queues",
+      "id": 18,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Queues",
+      "id": 19,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Every queue with its messages waiting, in progress, consumers and memory.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ready"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 100
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Memory"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "Ready",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_messages_ready{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_messages_unacked{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "B",
+          "legendFormat": "__auto",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_consumers{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "C",
+          "legendFormat": "__auto",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_process_memory_bytes{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "D",
+          "legendFormat": "__auto",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "namespace": 0,
+              "queue": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            },
+            "renameByName": {
+              "namespace": "Namespace",
+              "queue": "Queue",
+              "Value #A": "Ready",
+              "Value #B": "Unacked",
+              "Value #C": "Consumers",
+              "Value #D": "Memory"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Ready by queue",
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages waiting for a consumer. A queue that keeps growing needs more workers, or its consumer is failing.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_messages_ready{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{queue}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Unacked by queue",
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages delivered and not yet acknowledged: jobs being worked on.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_messages_unacked{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{queue}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Consumers by queue",
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Consumers per queue: one per queue-worker pod.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_consumers{namespace=~\"$namespace\",queue=~\"$queue\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{queue}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Consumer utilisation",
+      "id": 23,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Share of time the queue could deliver straight to a consumer. Below 1 with messages ready: the consumers are busy (prefetch full) or too slow.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace, queue) (rabbitmq_detailed_queue_consumer_utilisation{namespace=~\"$namespace\",queue=~\"$queue\",queue!~\".*[.]dead\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{queue}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Message rates",
+      "id": 24,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Messages / s",
+      "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Published by cms, courses and auth; delivered to and acknowledged by queue-worker. Redelivered: a job that failed or whose worker stopped.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 36
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_received_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "{{namespace}} published",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_delivered_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "B",
+          "legendFormat": "{{namespace}} delivered",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_acknowledged_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "C",
+          "legendFormat": "{{namespace}} acked",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_redelivered_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "D",
+          "legendFormat": "{{namespace}} redelivered",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "timeseries",
+      "title": "Dead-lettered / s",
+      "id": 26,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Messages moved to a *.dead queue, by reason. Delivery limit: the job failed 5 times.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 36
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_dead_lettered_delivery_limit_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "{{namespace}} delivery limit",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_dead_lettered_rejected_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "B",
+          "legendFormat": "{{namespace}} rejected",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_dead_lettered_expired_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "C",
+          "legendFormat": "{{namespace}} expired",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_dead_lettered_maxlen_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "D",
+          "legendFormat": "{{namespace}} max length",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "timeseries",
+      "title": "Unroutable / s",
+      "id": 27,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Published messages no queue was bound for: the queue didn't exist yet, or the routing key was wrong.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 36
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_unroutable_dropped_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "{{namespace}} dropped",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_global_messages_unroutable_returned_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "B",
+          "legendFormat": "{{namespace}} returned",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "row",
+      "title": "Connections and channels",
+      "id": 28,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 44
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Connections",
+      "id": 29,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Open AMQP connections.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod) (rabbitmq_connections{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Channels",
+      "id": 30,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Open channels.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod) (rabbitmq_channels{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Connections opened and closed / s",
+      "id": 31,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Connection churn. A steady rate means clients reconnect instead of keeping their connection open.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_connections_opened_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "{{namespace}} opened",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace) (rate(rabbitmq_connections_closed_total{namespace=~\"$namespace\",pod=~\"$pod\"}[$__rate_interval]))",
+          "refId": "B",
+          "legendFormat": "{{namespace}} closed",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "row",
+      "title": "Resources",
+      "id": 32,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 53
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory",
+      "id": 33,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Memory used by RabbitMQ. Above the watermark RabbitMQ raises a memory alarm and blocks publishers.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 54
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* alarm at"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod) (rabbitmq_process_resident_memory_bytes{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace) (rabbitmq_resident_memory_limit_bytes{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "B",
+          "legendFormat": "{{namespace}} alarm at",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Free disk",
+      "id": 34,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Free space on the 1Gi volume. Below the limit RabbitMQ raises a disk alarm and blocks publishers.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 54
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* alarm below"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "min by (namespace, pod) (rabbitmq_disk_space_available_bytes{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace) (rabbitmq_disk_space_available_limit_bytes{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "B",
+          "legendFormat": "{{namespace}} alarm below",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU",
+      "id": 35,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "CPU against its limit.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 54
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* limit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{namespace=~\"$namespace\",pod=~\"$pod\",container=\"rabbitmq\"}[$__rate_interval]))",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "max by (namespace) (kube_pod_container_resource_limits{namespace=~\"$namespace\",pod=~\"$pod\",container=\"rabbitmq\",resource=\"cpu\"})",
+          "refId": "B",
+          "legendFormat": "{{namespace}} limit",
+          "format": "time_series",
+          "range": true
+        }
+      ],
+      "interval": "1m"
+    },
+    {
+      "type": "timeseries",
+      "title": "File descriptors",
+      "id": 36,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Open file descriptors: sockets and queue segment files.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 62
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod) (rabbitmq_process_open_fds{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Erlang processes",
+      "id": 37,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Erlang processes. Every connection, channel and queue is one or more processes.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 62
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod) (rabbitmq_erlang_processes_used{namespace=~\"$namespace\",pod=~\"$pod\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Container restarts",
+      "id": 38,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Restarts of the RabbitMQ containers.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 62
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "sum by (namespace, pod, container) (kube_pod_container_status_restarts_total{namespace=~\"$namespace\",pod=~\"$pod\",container=\"rabbitmq\"})",
+          "refId": "A",
+          "legendFormat": "{{namespace}} {{pod}} {{container}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
+    }
+  ]
+}
