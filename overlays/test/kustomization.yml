@@ -27,7 +27,7 @@ images:
     digest: sha256:a79546c0c4fd15c0cc943503cf45758134ebcdbf02edf95404c8d04aab06e0fc
   - name: ghcr.io/it-depends-it/frontend-web
     newTag: pre-release
-    digest: sha256:1449977a80d2c6c4e9eb04bc96ea6bd896d9bf667f0da46da47a7ee6a6d2268d
+    digest: sha256:dd3d5bff3a12b6f19d7d61018de34afce06b6de8b50c6075f9a3ac49ba76db7d
 
 configMapGenerator:
   - name: public-url
