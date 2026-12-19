@@ -18,13 +18,13 @@ images:
     digest: sha256:880ad0b7e83f090c6643a8aae7c4b1c80b4d240945fcbbe5f03c8732437f2f27
   - name: ghcr.io/it-depends-it/nurse-training-app-db-manager
     newTag: develop
-    digest: sha256:291ddfb433e44f231328b8a757b5a08e704c435a92180af1429e4e31d3737d69
+    digest: sha256:819028f23490c05eaad8fb8ecb277b2f787928049dc6d977004b762d6eceb5aa
   - name: ghcr.io/it-depends-it/nurse-training-app-docs
     newTag: develop
     digest: sha256:95dfa144370d23a68c77ef2a8004301e76e0f7246b4b9bf6e8065d34ff0c5cd2
   - name: ghcr.io/it-depends-it/nurse-training-app-queue-worker
     newTag: develop
-    digest: sha256:dd6943f1f2d46c94ea673ee77a32b5817d193bba0758bda084220edc745030e8
+    digest: sha256:57b8b84ce0e8c0e3fe8c07cab2b4ba36c167b1277cf0ce5269847551f5042c56
   - name: ghcr.io/it-depends-it/frontend-web
     newTag: pre-release
     digest: sha256:dd3d5bff3a12b6f19d7d61018de34afce06b6de8b50c6075f9a3ac49ba76db7d
