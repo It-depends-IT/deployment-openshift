@@ -1,0 +1,336 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: alerts
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  title: Alerts
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaAlertRuleGroup
+metadata:
+  name: application
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  folderRef: alerts
+  interval: 1m
+  rules:
+    - uid: pod-restarted
+      title: Pod restarted
+      condition: C
+      for: 0s
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: warning
+      annotations:
+        summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} restarted{{ if $labels.reason }} ({{ $labels.reason }}){{ end }}"
+        description: "Restarted {{ humanize $values.A.Value }} times in the last 10 minutes. Logs of the previous run: oc -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous"
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              (sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"}[10m])) > 0)
+                * on (namespace, pod, container) group_left (reason)
+                  max by (namespace, pod, container, reason) (kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+              or on (namespace, pod, container)
+                sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"}[10m])) > 0
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0]}
+    - uid: pod-crash-looping
+      title: Pod crash looping
+      condition: C
+      for: 2m
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: critical
+      annotations:
+        summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} is in CrashLoopBackOff"
+        description: "It keeps crashing and Kubernetes waits longer before every restart."
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{job="kube-state-metrics", namespace=~"env-group1-(test|prod)", reason="CrashLoopBackOff"}[5m]))
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0]}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaAlertRuleGroup
+metadata:
+  name: autoscaling
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  folderRef: alerts
+  interval: 1m
+  rules:
+    - uid: hpa-scaled-up
+      title: Autoscaler scaled up
+      condition: C
+      for: 0s
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: info
+      annotations:
+        summary: "{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} scaled up to {{ $values.A.Value }} replicas"
+        description: "Min {{ $values.MIN.Value }}, max {{ $values.MAX.Value }} replicas. See the Nurse Training App dashboard for the CPU that drives it."
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_status_desired_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+                > on (namespace, horizontalpodautoscaler)
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_min_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: MIN
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: MIN
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_min_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: MAX
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: MAX
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_max_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0]}
+    - uid: hpa-scaled-up-sustained
+      title: Autoscaler scaled up for 15 minutes
+      condition: C
+      for: 15m
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: warning
+      annotations:
+        summary: "{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} has been above its minimum for 15 minutes, now {{ $values.A.Value }} replicas"
+        description: "This is no longer a short spike. Min {{ $values.MIN.Value }}, max {{ $values.MAX.Value }} replicas. See the Nurse Training App dashboard for the CPU that drives it."
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_status_desired_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+                > on (namespace, horizontalpodautoscaler)
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_min_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: MIN
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: MIN
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_min_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: MAX
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: MAX
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_max_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0]}
+    - uid: hpa-at-max
+      title: Autoscaler at max replicas
+      condition: C
+      for: 5m
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: critical
+      annotations:
+        summary: "{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} wants {{ $values.A.Value }} replicas, its maximum, for 5 minutes"
+        description: "It can't scale any further, so more load means slower responses. Min {{ $values.MIN.Value }}, max {{ $values.MAX.Value }} replicas. See the Nurse Training App dashboard for the CPU that drives it."
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_status_desired_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+                >= on (namespace, horizontalpodautoscaler)
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_max_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: MIN
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: MIN
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_min_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: MAX
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: MAX
+            instant: true
+            range: false
+            expr: |-
+              max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_max_replicas{job="kube-state-metrics", namespace=~"env-group1-(test|prod)"})
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0]}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaAlertRuleGroup
+metadata:
+  name: http
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  folderRef: alerts
+  interval: 1m
+  rules:
+    - uid: http-5xx-high
+      title: High 5xx rate
+      condition: C
+      for: 5m
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: warning
+      annotations:
+        summary: "{{ humanizePercentage $values.A.Value }} of requests to {{ $labels.proxy }} in {{ $labels.namespace }} fail with a 5xx"
+        description: "{{ humanize $values.RATE.Value }} errors per second, above 5% for 5 minutes. Only counts when there are more than 0.1 errors per second."
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)", code="5xx"}[5m]))
+                / sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)"}[5m]))
+              and on (namespace, proxy)
+                sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)", code="5xx"}[5m])) > 0.1
+        - refId: RATE
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: RATE
+            instant: true
+            range: false
+            expr: |-
+              sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)", code="5xx"}[5m]))
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0.05]}
+    - uid: http-5xx-critical
+      title: Very high 5xx rate
+      condition: C
+      for: 2m
+      noDataState: OK
+      execErrState: Error
+      labels:
+        severity: critical
+      annotations:
+        summary: "{{ humanizePercentage $values.A.Value }} of requests to {{ $labels.proxy }} in {{ $labels.namespace }} fail with a 5xx"
+        description: "{{ humanize $values.RATE.Value }} errors per second, above 25% for 2 minutes."
+      data:
+        - refId: A
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: A
+            instant: true
+            range: false
+            expr: |-
+              sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)", code="5xx"}[5m]))
+                / sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)"}[5m]))
+              and on (namespace, proxy)
+                sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)", code="5xx"}[5m])) > 0.1
+        - refId: RATE
+          relativeTimeRange: {from: 600, to: 0}
+          datasourceUid: env-group1-prometheus
+          model:
+            refId: RATE
+            instant: true
+            range: false
+            expr: |-
+              sum by (namespace, proxy) (rate(haproxy_backend_http_responses_total{namespace=~"env-group1-(test|prod)", code="5xx"}[5m]))
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            refId: C
+            type: threshold
+            expression: A
+            conditions:
+              - evaluator: {type: gt, params: [0.25]}

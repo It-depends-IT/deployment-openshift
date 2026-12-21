@@ -9,6 +9,9 @@ resources:
   - rabbitmq.yml
   - valkey.yml
   - dashboards/haproxy.json
+  - alerting/contact-point.yml
+  - alerting/policy.yml
+  - alerting/rules.yml
 
 configMapGenerator:
   - name: dashboard-cnpg

@@ -43,8 +43,8 @@ PodDisruptionBudget with `maxUnavailable: 1`, so a node drain evicts one replica
 The OpenShift router sends requests to all HAProxy pods. HAProxy doesn't go through the app's
 ClusterIP Service: kube-proxy picks a pod per TCP connection, and HAProxy reuses keep-alive
 connections, so most requests would land on one pod. Each app has a second, headless Service
-(`<app>-pods`) that resolves to the IPs of its ready pods. HAProxy fills up to 6 servers per backend
-from that name (`server-template`), re-resolves it every 10s and sends each request to the pod with
+(`<app>-pods`) that resolves to the IPs of its ready pods. HAProxy fills up to 10 servers per backend
+(3 for docs) from that name (`server-template`), re-resolves it every 10s and sends each request to the pod with
 the fewest open connections (`balance leastconn`). It checks every pod over HTTP on the same path as
 its readiness probe. If connecting to one fails, it retries the request on another
 (`option redispatch`). docs still reaches the APIs through their normal Services.
@@ -218,7 +218,7 @@ oc -n env-group1-test logs deploy/cms | grep -i cdn   # a warning means the poli
 ```
 
 queue-worker (`base/nurse-training-app/queue-worker.yml`) takes certificate jobs from RabbitMQ,
-renders the PDF, stores it in the bucket and emails it. It has no HTTP server, so it has no Service
+renders the PDF with the company logo from the CDN bucket, stores it in the storage bucket and emails it. It has no HTTP server, so it has no Service
 or probes. It connects to SMTP on port 587 with STARTTLS (`SMTP_PORT` and `SMTP_TLS` in the
 Deployment). The server, login and sender address come from the `smtp` secret, which is kept out of
 git and mounted as files (`SMTP_*_FILE`). The pod won't start until it exists. Create it per
@@ -297,6 +297,32 @@ then makes `$__rate_interval` too short for `rate()` and `increase()` to find tw
 panel stays empty. Every panel that uses `$__rate_interval` therefore has a minimum interval of `1m`
 (`interval` on the panel in `cnpg.json`, `queryOptions.interval` in `haproxy.json`). Give new panels
 the same.
+
+### Alerts
+
+`grafana/alerting/` has the alert rules of the k3s deployment as Grafana operator resources. Grafana
+evaluates them every minute for test and prod, and sends them to Discord:
+
+| Rule                                | Severity           | Fires when                                                   |
+|-------------------------------------|--------------------|--------------------------------------------------------------|
+| Pod restarted                       | warning            | a container restarted in the last 10m                        |
+| Pod crash looping                   | critical           | a container is in `CrashLoopBackOff` for 2m                  |
+| Autoscaler scaled up                | info               | an HPA wants more replicas than its minimum                  |
+| Autoscaler scaled up for 15 minutes | warning            | the same thing for 15m                                       |
+| Autoscaler at max replicas          | critical           | an HPA wants its maximum for 5m                              |
+| High 5xx rate / Very high 5xx rate  | warning / critical | more than 5% for 5m / 25% for 2m of an HAProxy backend's responses are 5xx, and more than 0.1 per second |
+
+The k3s node rules are left out because the platform manages the nodes, and the rule for a promoted
+postgres replica because there is only one instance. `policy.yml` replaces Grafana's whole
+notification policy tree. The k3s README describes the messages.
+
+The webhook URL is kept out of git, in the `grafana-discord` secret. The contact point isn't created
+until it exists:
+
+```sh
+oc -n env-group1-grafana create secret generic grafana-discord \
+  --from-literal=webhook-url='https://discord.com/api/webhooks/<id>/<token>'
+```
 
 ## Argo CD
 

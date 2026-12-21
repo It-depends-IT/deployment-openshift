@@ -1,0 +1,83 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaContactPoint
+metadata:
+  name: discord
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  name: discord
+  receivers:
+    # A plain webhook with a custom payload instead of Grafana's discord integration: that one
+    # puts the text above the embed and always colours it red or green. This posts Discord's own
+    # JSON (https://discord.com/developers/docs/resources/webhook#execute-webhook), one embed per
+    # notification with the alerts in its description and the band in the colour of the severity.
+    - uid: discord
+      type: webhook
+      disableResolveMessage: false
+      settings:
+        httpMethod: POST
+        payload:
+          template: '{{ template "discord.payload" . }}'
+      # The webhook URL is kept out of git, in the grafana-discord secret.
+      valuesFrom:
+        - targetPath: url
+          valueFrom:
+            secretKeyRef:
+              name: grafana-discord
+              key: webhook-url
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaNotificationTemplate
+metadata:
+  name: discord
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  name: discord
+  template: |
+    {{/* Band colours: resolved green, critical red, warning orange, info blue. */}}
+    {{ define "discord.color" -}}
+    {{- $severity := "" -}}
+    {{- range .Alerts.Firing -}}
+      {{- if eq .Labels.severity "critical" -}}{{ $severity = "critical" -}}
+      {{- else if and (eq .Labels.severity "warning") (ne $severity "critical") -}}{{ $severity = "warning" -}}
+      {{- else if eq $severity "" -}}{{ $severity = "info" -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if eq .Status "resolved" -}}3066993
+    {{- else if eq $severity "critical" -}}15158332
+    {{- else if eq $severity "warning" -}}15105570
+    {{- else -}}3447003
+    {{- end -}}
+    {{- end }}
+
+    {{ define "discord.title" -}}
+    {{ if eq .Status "firing" }}[FIRING:{{ len .Alerts.Firing }}]{{ else }}[RESOLVED]{{ end }} {{ .CommonLabels.alertname }}
+    {{- end }}
+
+    {{/* At most 10 alerts, Discord cuts the description off at 4096 characters. */}}
+    {{ define "discord.description" -}}
+    {{ range $i, $alert := .Alerts -}}
+    {{ if lt $i 10 -}}
+    {{ if eq $alert.Status "resolved" }}✅{{ else if eq $alert.Labels.severity "critical" }}🔴{{ else if eq $alert.Labels.severity "warning" }}🟠{{ else }}🔵{{ end }} **{{ $alert.Annotations.summary }}**
+    {{ if $alert.Annotations.description }}{{ $alert.Annotations.description }}
+    {{ end }}
+    {{ end -}}
+    {{ end -}}
+    {{ if gt (len .Alerts) 10 }}…and {{ len (slice .Alerts 10) }} more{{ end }}
+    {{- end }}
+
+    {{ define "discord.payload" -}}
+    {{ coll.Dict
+      "embeds" (coll.Slice (coll.Dict
+        "title" (tmpl.Exec "discord.title" .)
+        "url" (index .Alerts 0).GeneratorURL
+        "description" (tmpl.Exec "discord.description" .)
+        "color" (tmpl.Exec "discord.color" . | data.JSON)
+        "footer" (coll.Dict "text" (print "Grafana · " (index .Alerts 0).Labels.grafana_folder))
+        "timestamp" (index .Alerts 0).StartsAt
+      ))
+    | data.ToJSON }}
+    {{- end }}

@@ -3173,7 +3173,7 @@
         "type": "prometheus",
         "uid": "env-group1-prometheus"
       },
-      "description": "Breaker state per pod and dependency. Open: calls fail fast for 10s (valkey) before one is tried again.",
+      "description": "Worst breaker state per service and dependency across its pods. Open: calls fail fast for 10s (valkey) before one is tried again. How many pods it affects is on the right.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3238,19 +3238,101 @@
             "type": "prometheus",
             "uid": "env-group1-prometheus"
           },
-          "expr": "max by (pod, dependency) (nta_circuit_breaker_state{namespace=~\"$namespace\",app=~\"$app\",pod=~\"$pod\"})",
+          "expr": "max by (app, dependency) (nta_circuit_breaker_state{namespace=~\"$namespace\",app=~\"$app\",pod=~\"$pod\"})",
           "refId": "A",
-          "legendFormat": "{{pod}} · {{dependency}}",
+          "legendFormat": "{{app}} · {{dependency}}",
           "format": "time_series",
           "range": true
         }
       ],
       "gridPos": {
-        "h": 8,
-        "w": 24,
+        "h": 12,
+        "w": 16,
         "x": 0,
         "y": 88
       }
+    },
+    {
+      "type": "timeseries",
+      "title": "Pods with a breaker not closed",
+      "id": 65,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "env-group1-prometheus"
+      },
+      "description": "Pods per service whose breaker for a dependency is open or half-open. All pods of a service: the dependency itself is down; one pod: a problem on that pod or its node.",
+      "gridPos": {
+        "h": 12,
+        "w": 8,
+        "x": 16,
+        "y": 88
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "All closed",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "env-group1-prometheus"
+          },
+          "expr": "count by (app, dependency) (nta_circuit_breaker_state{namespace=~\"$namespace\",app=~\"$app\",pod=~\"$pod\"} > 0)",
+          "refId": "A",
+          "legendFormat": "{{app}} · {{dependency}}",
+          "format": "time_series",
+          "range": true
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -3334,7 +3416,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 96
+        "y": 100
       },
       "interval": "1m"
     },
@@ -3420,7 +3502,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 96
+        "y": 100
       },
       "interval": "1m"
     },
@@ -3433,7 +3515,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 104
+        "y": 108
       },
       "panels": []
     },
@@ -3450,7 +3532,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 105
+        "y": 109
       },
       "fieldConfig": {
         "defaults": {
@@ -3517,7 +3599,7 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 105
+        "y": 109
       },
       "fieldConfig": {
         "defaults": {
@@ -3584,7 +3666,7 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 105
+        "y": 109
       },
       "fieldConfig": {
         "defaults": {
@@ -3647,7 +3729,7 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 105
+        "y": 109
       },
       "fieldConfig": {
         "defaults": {
@@ -3712,7 +3794,7 @@
         "h": 4,
         "w": 4,
         "x": 16,
-        "y": 105
+        "y": 109
       },
       "fieldConfig": {
         "defaults": {
@@ -3779,7 +3861,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 105
+        "y": 109
       },
       "fieldConfig": {
         "defaults": {
@@ -3846,7 +3928,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 109
+        "y": 113
       },
       "fieldConfig": {
         "defaults": {
@@ -3937,7 +4019,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 109
+        "y": 113
       },
       "fieldConfig": {
         "defaults": {
@@ -4058,7 +4140,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 109
+        "y": 113
       },
       "fieldConfig": {
         "defaults": {
@@ -4220,7 +4302,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 117
+        "y": 121
       },
       "fieldConfig": {
         "defaults": {
@@ -4350,7 +4432,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 117
+        "y": 121
       },
       "fieldConfig": {
         "defaults": {
@@ -4431,7 +4513,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 117
+        "y": 121
       },
       "fieldConfig": {
         "defaults": {
@@ -4512,7 +4594,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 125
+        "y": 129
       },
       "fieldConfig": {
         "defaults": {
@@ -4595,7 +4677,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 133
+        "y": 137
       },
       "panels": []
     },
@@ -4678,7 +4760,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 134
+        "y": 138
       }
     },
     {
@@ -4763,7 +4845,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 140
+        "y": 144
       }
     },
     {
@@ -4848,7 +4930,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 140
+        "y": 144
       }
     },
     {
@@ -4933,7 +5015,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 140
+        "y": 144
       },
       "interval": "1m"
     },
@@ -4946,7 +5028,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 148
+        "y": 152
       },
       "panels": []
     },
@@ -5032,7 +5114,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 149
+        "y": 153
       },
       "interval": "1m"
     },
@@ -5118,7 +5200,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 149
+        "y": 153
       }
     },
     {
@@ -5203,7 +5285,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 149
+        "y": 153
       }
     },
     {
@@ -5288,7 +5370,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 149
+        "y": 153
       }
     }
   ]
