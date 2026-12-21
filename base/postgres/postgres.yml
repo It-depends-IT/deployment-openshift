@@ -19,7 +19,7 @@ spec:
     size: 1Gi
     storageClass: berry-storage-block
   walStorage:
-    size: 1Gi
+    size: 5Gi
     storageClass: berry-storage-block
   resources:
     requests:
